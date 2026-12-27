@@ -280,6 +280,12 @@ const SEED_HISTORY = [
       "bicep-curl": [{ weight: 60, reps: 10 }, { weight: 60, reps: 8 }, { weight: 60, reps: 8 }],
     },
   },
+  {
+    date: "2026-12-26",
+    dayId: "legs",
+    note: "You did legs. Next workout is Chest + Biceps.",
+    exercises: {},
+  },
 ];
 
 const app = document.getElementById("app");
@@ -292,6 +298,7 @@ const timerLabel = document.getElementById("timerLabel");
 
 let state = loadState();
 state.current = syncCurrentPlan(state.current);
+saveState();
 let view = { name: "home" };
 let timerId = null;
 let restLeft = 0;
@@ -300,15 +307,29 @@ let swipeStartY = 0;
 let swipeActive = false;
 let swipeHandled = false;
 
+function rememberLegsYesterday(saved) {
+  const order = ["chest", "back", "legs"];
+  const lastMain = [...saved.history].reverse().find((item) => order.includes(item.dayId));
+  const hasRecentLegs = saved.history.some((item) => item.dayId === "legs" && item.date >= "2026-12-26");
+  if (hasRecentLegs || (lastMain && lastMain.dayId === "legs")) return saved;
+  saved.history.push({
+    date: "2026-12-26",
+    dayId: "legs",
+    note: "You did legs. Next workout is Chest + Biceps.",
+    exercises: {},
+  });
+  return saved;
+}
+
 function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
     if (saved && Array.isArray(saved.history)) {
       saved.current = normalizeSession(saved.current);
-      return saved;
+      return rememberLegsYesterday(saved);
     }
   } catch (err) {}
-  return { history: SEED_HISTORY.slice(), current: null };
+  return rememberLegsYesterday({ history: SEED_HISTORY.slice(), current: null });
 }
 
 function normalizeSession(session) {
@@ -611,7 +632,7 @@ function renderHome() {
     </div>
     <div class="split" role="separator"></div>
     <p class="lead">Or pick a different day</p>
-    ${Object.values(DAYS).filter((day) => day.id !== "abs").map((day) => `
+    ${Object.values(DAYS).filter((day) => day.id !== "abs" && day.id !== next.id).map((day) => `
       <button class="day" data-start="${day.id}" type="button">
         <strong>${day.name}</strong>
         <span>${day.blurb}</span>
@@ -621,8 +642,8 @@ function renderHome() {
       <strong>Abs Finisher</strong>
       <span>${DAYS.abs.blurb}</span>
     </button>
-    <button class="secondary" id="chestAbsBtn" type="button">Chest + Biceps, then Abs</button>
-    <button class="secondary" id="backAbsBtn" type="button">Back + Triceps, then Abs</button>
+    ${next.id !== "chest" ? `<button class="secondary" id="chestAbsBtn" type="button">Chest + Biceps, then Abs</button>` : ""}
+    ${next.id !== "back" ? `<button class="secondary" id="backAbsBtn" type="button">Back + Triceps, then Abs</button>` : ""}
     <div class="card">
       <p class="small">${last ? `Last saved: ${DAYS[last.dayId]?.name || last.dayId} on ${last.date}` : "No workouts saved yet."}</p>
       <p class="small">The app will tell you when it is time to add weight.</p>
@@ -637,8 +658,10 @@ function renderHome() {
       startWorkout(dayId, false);
     };
   });
-  document.getElementById("chestAbsBtn").onclick = () => startWorkout("chest", true);
-  document.getElementById("backAbsBtn").onclick = () => startWorkout("back", true);
+  const chestAbsBtn = document.getElementById("chestAbsBtn");
+  const backAbsBtn = document.getElementById("backAbsBtn");
+  if (chestAbsBtn) chestAbsBtn.onclick = () => startWorkout("chest", true);
+  if (backAbsBtn) backAbsBtn.onclick = () => startWorkout("back", true);
 }
 
 function renderWorkout() {
