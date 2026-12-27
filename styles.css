@@ -207,6 +207,14 @@ button {
   margin-top: 12px;
 }
 
+.later-note {
+  background: #f7f1dc;
+  color: #5a4300;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 0 0 10px;
+  font-weight: 700;
+}
 .video-link {
   display: inline-block;
   margin-top: 10px;

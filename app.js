@@ -431,38 +431,57 @@ function startWorkout(dayId, withAbs) {
   render();
 }
 
-function currentPlan() {
-  const session = state.current;
+function dayPlan(session) {
   const day = DAYS[session.dayId];
+  if (!day) return [];
   const list = day.exercises.slice();
   if (session.withAbs && session.dayId !== "abs") list.push(...DAYS.abs.exercises);
   return list;
 }
 
+function currentPlan() {
+  const session = state.current;
+  const defs = Object.fromEntries(dayPlan(session).map((ex) => [ex.id, ex]));
+  return (session.exercises || []).map((item) => defs[item.id]).filter(Boolean);
+}
+
+function firstOpenSet(log) {
+  const index = (log.sets || []).findIndex((set) => !set.done);
+  return index === -1 ? Math.max(0, (log.sets || []).length - 1) : index;
+}
+
 function syncCurrentPlan(session) {
   if (!session) return session;
-  const plan = (() => {
-    const day = DAYS[session.dayId];
-    if (!day) return [];
-    const list = day.exercises.slice();
-    if (session.withAbs && session.dayId !== "abs") list.push(...DAYS.abs.exercises);
-    return list;
-  })();
-  const byId = Object.fromEntries((session.exercises || []).map((ex) => [ex.id, ex]));
-  session.exercises = plan.map((ex) => {
-    if (byId[ex.id]) return byId[ex.id];
+  const plan = dayPlan(session);
+  const planIds = new Set(plan.map((ex) => ex.id));
+  const kept = (session.exercises || []).filter((ex) => planIds.has(ex.id));
+  const keptIds = new Set(kept.map((ex) => ex.id));
+  plan.forEach((ex) => {
+    if (keptIds.has(ex.id)) return;
     const prev = lastSets(ex.id) || [];
-    return {
+    kept.push({
       id: ex.id,
       sets: Array.from({ length: ex.sets }, (_, i) => ({
         weight: Number(prev[i]?.weight) || 0,
         reps: Number(prev[i]?.reps) || 0,
         done: false,
       })),
-    };
+    });
   });
+  session.exercises = kept;
   if (session.index >= session.exercises.length) session.index = Math.max(0, session.exercises.length - 1);
   return session;
+}
+
+function skipMachineForLater() {
+  const session = state.current;
+  if (!session || session.index >= session.exercises.length - 1) return;
+  const [moved] = session.exercises.splice(session.index, 1);
+  moved.later = true;
+  session.exercises.push(moved);
+  session.setIndex = firstOpenSet(session.exercises[session.index]);
+  saveState();
+  render();
 }
 
 function finishWorkout() {
@@ -618,6 +637,7 @@ function renderWorkout() {
     <p class="small">${DAYS[session.dayId].name} · Machine ${session.index + 1} of ${plan.length}</p>
     <div class="progress"><div style="width:${((session.index + 1) / plan.length) * 100}%"></div></div>
     <div class="exercise">
+      ${log.later ? `<p class="later-note">You skipped this earlier. Do it now.</p>` : ""}
       <h2>${exercise.name}</h2>
       <p class="meta">${exercise.machine} · ${exercise.target}</p>
       <img class="machine-photo" src="${exercise.photo}" alt="${exercise.machine} machine" />
@@ -645,6 +665,7 @@ function renderWorkout() {
         <button class="secondary" id="copyPrevBtn" type="button">Copy previous set</button>
       </div>
       <button class="primary" id="doneSetBtn" type="button" style="margin-top:12px;">${lastSet ? (session.index === plan.length - 1 ? "Finish workout" : "Done, next machine") : "Set done"}</button>
+      ${session.index < plan.length - 1 ? `<button class="secondary" id="skipMachineBtn" type="button">Skip for now, do at the end</button>` : ""}
       <button class="secondary" id="prevBtn" type="button">Back</button>
     </div>
   `;
@@ -681,6 +702,8 @@ function renderWorkout() {
       render();
     };
   });
+  const skipBtn = document.getElementById("skipMachineBtn");
+  if (skipBtn) skipBtn.onclick = skipMachineForLater;
   document.getElementById("prevBtn").onclick = () => {
     if (session.setIndex > 0) {
       session.setIndex -= 1;
