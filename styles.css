@@ -63,14 +63,30 @@ main { padding: 16px; }
 }
 .day strong { display: block; font-size: 20px; margin-bottom: 4px; }
 .day span { color: var(--muted); display: block; }
+.next-block { margin-bottom: 4px; }
+.next-label {
+  margin: 0 0 8px;
+  color: var(--purple);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
 .next-day {
   background: var(--purple);
   border-color: var(--purple);
   color: white;
+  margin-bottom: 0;
 }
 .next-day strong { font-size: 26px; }
 .next-day span { color: #f3e8ff; }
 .next-day .small { margin-top: 8px; color: #f5c518; }
+.split {
+  height: 0;
+  border: 0;
+  border-top: 3px solid var(--purple);
+  margin: 18px 0 14px;
+}
 
 button {
   font: inherit;

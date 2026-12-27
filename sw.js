@@ -1,9 +1,9 @@
-const CACHE = "pf-workout-v10";
+const CACHE = "pf-workout-v11";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=10",
-  "./app.js?v=10",
+  "./styles.css?v=11",
+  "./app.js?v=11",
   "./phone-qr.png",
   "./manifest.webmanifest",
   "./apple-touch-icon.png",
@@ -41,16 +41,31 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  const isAppFile = event.request.mode === "navigate"
+    || url.pathname.endsWith(".html")
+    || url.pathname.endsWith(".js")
+    || url.pathname.endsWith(".css")
+    || url.pathname.endsWith("sw.js")
+    || url.pathname.endsWith(".webmanifest");
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const fetched = fetch(event.request)
+    isAppFile
+      ? fetch(event.request)
         .then((response) => {
           const copy = response.clone();
           caches.open(CACHE).then((cache) => cache.put(event.request, copy));
           return response;
         })
-        .catch(() => cached);
-      return cached || fetched;
-    })
+        .catch(() => caches.match(event.request))
+      : caches.match(event.request).then((cached) => {
+        const fetched = fetch(event.request)
+          .then((response) => {
+            const copy = response.clone();
+            caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+            return response;
+          })
+          .catch(() => cached);
+        return cached || fetched;
+      })
   );
 });

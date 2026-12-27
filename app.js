@@ -559,13 +559,16 @@ function renderHome() {
   const last = state.history[state.history.length - 1];
   app.innerHTML = `
     ${state.current ? `<button class="primary" id="resumeBtn" type="button">Continue today’s workout</button>` : ""}
-    <button class="day next-day" data-start="${next.id}" type="button">
-      <strong>Today: ${next.name}</strong>
-      <span>${next.blurb}</span>
-      <span class="small">After this workout, next time is ${followingDayName(next.id)}. This keeps rotating even if you skip a week.</span>
-    </button>
-    <p class="lead">Tap the big workout at the top. You can still pick a different day below.</p>
-    ${phoneCard()}
+    <div class="next-block">
+      <p class="next-label">Next workout</p>
+      <button class="day next-day" data-start="${next.id}" type="button">
+        <strong>${next.name}</strong>
+        <span>${next.blurb}</span>
+        <span class="small">After this, next time is ${followingDayName(next.id)}. This keeps rotating even if you skip a week.</span>
+      </button>
+    </div>
+    <div class="split" role="separator"></div>
+    <p class="lead">Or pick a different day</p>
     ${Object.values(DAYS).filter((day) => day.id !== "abs").map((day) => `
       <button class="day" data-start="${day.id}" type="button">
         <strong>${day.name}</strong>
@@ -578,6 +581,7 @@ function renderHome() {
     </button>
     <button class="secondary" id="chestAbsBtn" type="button">Chest + Biceps, then Abs</button>
     <button class="secondary" id="backAbsBtn" type="button">Back + Triceps, then Abs</button>
+    ${phoneCard()}
     <div class="card">
       <p class="small">${last ? `Last saved: ${DAYS[last.dayId]?.name || last.dayId} on ${last.date}` : "No workouts saved yet."}</p>
       <p class="small">The app will tell you when it is time to add weight.</p>
@@ -743,7 +747,9 @@ historyBtn.onclick = () => {
 timerSkip.onclick = stopTimer;
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
+    .then((reg) => reg.update())
+    .catch(() => {});
 }
 
 render();
