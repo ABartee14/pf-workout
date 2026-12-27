@@ -1,6 +1,4 @@
 const STORAGE_KEY = "pf-workout-v1";
-const PHONE_URL = "http://192.168.1.195:8765/";
-const GYM_URL = "https://abartee14.github.io/pf-workout/";
 
 const VIDEOS = {
   chest: "https://www.youtube.com/watch?v=BHv2avx2yOw",
@@ -576,30 +574,6 @@ function stopTimer() {
   timerBar.classList.add("hidden");
 }
 
-function isPhone() {
-  return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-}
-
-function phoneCard() {
-  const url = GYM_URL || PHONE_URL;
-  if (isPhone()) {
-    return `
-      <div class="card">
-        <strong>Keep this on your phone</strong>
-        <p class="small">Tap Share, then Add to Home Screen. After that, you can open it at the gym. Your workouts and history save on this phone.</p>
-      </div>
-    `;
-  }
-  return `
-    <div class="card phone-card">
-      <strong>Open this on your phone</strong>
-      <p class="small">${GYM_URL ? "Scan the code, or type the link in Safari. This link works at the gym." : "Use the same Wi-Fi as this Mac. Scan the code, or type the link in Safari."}</p>
-      <img class="phone-qr" src="phone-qr.png" alt="QR code to open this workout app on your phone" />
-      <p class="phone-url">${url}</p>
-    </div>
-  `;
-}
-
 function progressHtml() {
   const exercises = Object.values(DAYS).flatMap((day) => day.exercises);
   const rows = exercises.map((exercise) => {
@@ -649,7 +623,6 @@ function renderHome() {
     </button>
     <button class="secondary" id="chestAbsBtn" type="button">Chest + Biceps, then Abs</button>
     <button class="secondary" id="backAbsBtn" type="button">Back + Triceps, then Abs</button>
-    ${phoneCard()}
     <div class="card">
       <p class="small">${last ? `Last saved: ${DAYS[last.dayId]?.name || last.dayId} on ${last.date}` : "No workouts saved yet."}</p>
       <p class="small">The app will tell you when it is time to add weight.</p>

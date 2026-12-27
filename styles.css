@@ -21,12 +21,21 @@ body {
 }
 
 .top {
+  padding: 16px 18px 12px;
+  background: var(--purple);
+  color: white;
+}
+.verse {
+  margin: 0 0 10px;
+  color: var(--yellow);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.top-row {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  padding: 20px 18px 12px;
-  background: var(--purple);
-  color: white;
+  gap: 12px;
 }
 .eyebrow {
   margin: 0;
@@ -317,18 +326,3 @@ body.workout-done .top {
 .small { font-size: 14px; color: var(--muted); }
 .done { color: var(--good); font-weight: 700; }
 
-.phone-card { text-align: center; }
-.phone-qr {
-  width: 196px;
-  height: 196px;
-  margin: 12px auto 8px;
-  display: block;
-  background: white;
-  border-radius: 12px;
-}
-.phone-url {
-  margin: 0;
-  font-weight: 700;
-  color: var(--purple-dark);
-  word-break: break-all;
-}
