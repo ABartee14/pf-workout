@@ -3,12 +3,22 @@
   "short_name": "PF Workout",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#f6f1fb",
+  "background_color": "#000000",
   "theme_color": "#4b1d78",
   "icons": [
     {
-      "src": "apple-touch-icon.png",
+      "src": "apple-touch-icon.png?v=14",
       "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-192.png?v=14",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png?v=14",
+      "sizes": "512x512",
       "type": "image/png"
     }
   ]
