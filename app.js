@@ -1,6 +1,6 @@
 const STORAGE_KEY = "pf-workout-v1";
 const PHONE_URL = "http://192.168.1.195:8765/";
-const GYM_URL = "";
+const GYM_URL = "https://abartee14.github.io/pf-workout/";
 
 const VIDEOS = {
   chest: "https://www.youtube.com/watch?v=BHv2avx2yOw",
