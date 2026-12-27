@@ -1,33 +1,37 @@
 :root {
-  --purple: #4b1d78;
-  --purple-dark: #2f114d;
-  --yellow: #f5c518;
-  --bg: #f6f1fb;
-  --card: #ffffff;
-  --text: #1d1328;
-  --muted: #6b5b7a;
-  --line: #e4d8ef;
-  --good: #1f7a4d;
+  --ink: #171916;
+  --ink-soft: #2a2e29;
+  --green: #3f7a4c;
+  --green-dark: #2c5a38;
+  --green-soft: #e4f0e6;
+  --cream: #f4f0e6;
+  --card: #fffdf8;
+  --text: #1c1f1b;
+  --muted: #6b7066;
+  --line: #e3ddd0;
+  --good: #2c5a38;
+  --warn-bg: #f3ead2;
+  --warn-text: #5c4a1f;
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  background: var(--bg);
+  background: var(--cream);
   color: var(--text);
   min-height: 100vh;
   padding-bottom: 120px;
 }
 
 .top {
-  padding: calc(16px + env(safe-area-inset-top)) 18px 12px;
-  background: var(--purple);
+  padding: calc(16px + env(safe-area-inset-top)) 18px 14px;
+  background: var(--ink);
   color: white;
 }
 .verse {
   margin: 0 0 10px;
-  color: var(--yellow);
+  color: #c9ddb8;
   font-size: 13px;
   line-height: 1.35;
 }
@@ -39,7 +43,7 @@ body {
 }
 .eyebrow {
   margin: 0;
-  color: var(--yellow);
+  color: #b7c9ae;
   font-size: 13px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -63,6 +67,7 @@ main { padding: 16px; }
   border-radius: 18px;
   padding: 16px;
   margin-bottom: 12px;
+  box-shadow: 0 8px 20px rgba(23, 25, 22, 0.04);
 }
 
 .day {
@@ -76,25 +81,26 @@ main { padding: 16px; }
 .next-block { margin-bottom: 4px; }
 .next-label {
   margin: 0 0 8px;
-  color: var(--purple);
+  color: var(--green-dark);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .next-day {
-  background: var(--purple);
-  border-color: var(--purple);
+  background: var(--ink);
+  border-color: var(--ink);
   color: white;
   margin-bottom: 0;
+  box-shadow: 0 10px 24px rgba(23, 25, 22, 0.16);
 }
 .next-day strong { font-size: 26px; }
-.next-day span { color: #f3e8ff; }
-.next-day .small { margin-top: 8px; color: #f5c518; }
+.next-day span { color: #d7ddd4; }
+.next-day .small { margin-top: 8px; color: #c9ddb8; }
 .split {
   height: 0;
   border: 0;
-  border-top: 3px solid var(--purple);
+  border-top: 2px solid #d5cfc2;
   margin: 18px 0 14px;
 }
 
@@ -107,27 +113,22 @@ button {
 }
 .primary {
   width: 100%;
-  background: var(--purple);
+  background: var(--green);
   color: white;
   font-weight: 700;
 }
 .secondary {
   width: 100%;
-  background: #efe6f7;
-  color: var(--purple-dark);
+  background: #ece7db;
+  color: var(--ink);
   font-weight: 650;
   margin-top: 8px;
 }
 .ghost {
   background: transparent;
   color: white;
-  border: 1px solid rgba(255,255,255,0.35);
+  border: 1px solid rgba(255,255,255,0.28);
   padding: 8px 12px;
-}
-.yellow {
-  background: var(--yellow);
-  color: var(--purple-dark);
-  font-weight: 700;
 }
 
 .machine-photo {
@@ -135,7 +136,7 @@ button {
   height: 240px;
   object-fit: contain;
   border-radius: 14px;
-  background: #f3eef8;
+  background: #efeae0;
   margin: 12px 0;
 }
 
@@ -145,15 +146,15 @@ button {
 }
 .hint { margin: 8px 0 0; }
 .last {
-  background: #f7f1dc;
-  color: #5a4300;
+  background: var(--warn-bg);
+  color: var(--warn-text);
   border-radius: 12px;
   padding: 10px 12px;
   margin: 12px 0;
 }
 .last.up {
-  background: #d9f3e4;
-  color: #1f7a4d;
+  background: var(--green-soft);
+  color: var(--good);
   font-weight: 700;
 }
 
@@ -164,17 +165,17 @@ button {
 }
 .pill {
   flex: 1;
-  background: #efe6f7;
-  color: var(--purple-dark);
+  background: #ece7db;
+  color: var(--ink);
   font-weight: 700;
   padding: 10px 8px;
 }
 .pill.active {
-  background: var(--purple);
+  background: var(--ink);
   color: white;
 }
 .pill.done {
-  background: #d9f3e4;
+  background: var(--green-soft);
   color: var(--good);
 }
 .stepper {
@@ -188,8 +189,8 @@ button {
   height: 64px;
   font-size: 32px;
   font-weight: 700;
-  background: #efe6f7;
-  color: var(--purple-dark);
+  background: #ece7db;
+  color: var(--ink);
 }
 .stepper .value {
   text-align: center;
@@ -218,8 +219,8 @@ button {
 }
 
 .later-note {
-  background: #f7f1dc;
-  color: #5a4300;
+  background: var(--warn-bg);
+  color: var(--warn-text);
   border-radius: 12px;
   padding: 10px 12px;
   margin: 0 0 10px;
@@ -227,15 +228,15 @@ button {
 }
 .swipe-hint {
   margin: 10px 0 0;
-  color: var(--purple);
+  color: var(--green-dark);
   font-weight: 700;
   text-align: center;
 }
 body.workout-done {
-  background: #1f7a4d;
+  background: #1f6a3a;
 }
 body.workout-done .top {
-  background: #16653e;
+  background: #185530;
 }
 .done-card {
   background: white;
@@ -246,7 +247,7 @@ body.workout-done .top {
 }
 .done-kicker {
   margin: 0 0 8px;
-  color: #1f7a4d;
+  color: #1f6a3a;
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -265,25 +266,25 @@ body.workout-done .top {
 .video-link {
   display: inline-block;
   margin-top: 10px;
-  color: var(--purple);
+  color: var(--green-dark);
   font-weight: 650;
 }
 
 .progress {
   height: 8px;
-  background: #eadff4;
+  background: #e4ddd0;
   border-radius: 99px;
   overflow: hidden;
   margin: 8px 0 16px;
 }
 .progress > div {
   height: 100%;
-  background: var(--yellow);
+  background: var(--green);
 }
 
 .rest-hint {
   margin: 6px 0 0;
-  color: var(--purple);
+  color: var(--green-dark);
   font-weight: 700;
 }
 .timer {
@@ -291,7 +292,7 @@ body.workout-done .top {
   left: 12px;
   right: 12px;
   bottom: calc(12px + env(safe-area-inset-bottom));
-  background: var(--purple-dark);
+  background: var(--ink);
   color: white;
   border-radius: 18px;
   padding: 14px 16px;
@@ -299,11 +300,11 @@ body.workout-done .top {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  box-shadow: 0 8px 24px rgba(47, 17, 77, 0.28);
+  box-shadow: 0 8px 24px rgba(23, 25, 22, 0.28);
 }
 .timer-label {
   margin: 0 0 2px;
-  color: var(--yellow);
+  color: #c9ddb8;
   font-size: 13px;
   font-weight: 700;
 }
@@ -317,8 +318,8 @@ body.workout-done .top {
   gap: 8px;
 }
 .timer button {
-  background: var(--yellow);
-  color: var(--purple-dark);
+  background: #c9ddb8;
+  color: var(--ink);
   padding: 10px 12px;
   font-weight: 700;
 }
@@ -326,4 +327,3 @@ body.workout-done .top {
 
 .small { font-size: 14px; color: var(--muted); }
 .done { color: var(--good); font-weight: 700; }
-
