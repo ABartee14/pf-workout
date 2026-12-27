@@ -9,7 +9,7 @@
   <title>Planet Fitness Workout</title>
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body>
   <header class="top">
@@ -23,10 +23,16 @@
   <main id="app"></main>
 
   <div class="timer hidden" id="timerBar">
-    <span id="timerText">Rest 60</span>
-    <button type="button" id="timerSkip">Skip</button>
+    <div>
+      <p class="timer-label" id="timerLabel">Rest</p>
+      <strong id="timerText">1:30</strong>
+    </div>
+    <div class="timer-actions">
+      <button type="button" id="timerPlus">+15 sec</button>
+      <button type="button" id="timerSkip">Skip rest</button>
+    </div>
   </div>
 
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

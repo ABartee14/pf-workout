@@ -289,6 +289,8 @@ const historyBtn = document.getElementById("historyBtn");
 const timerBar = document.getElementById("timerBar");
 const timerText = document.getElementById("timerText");
 const timerSkip = document.getElementById("timerSkip");
+const timerPlus = document.getElementById("timerPlus");
+const timerLabel = document.getElementById("timerLabel");
 
 let state = loadState();
 state.current = syncCurrentPlan(state.current);
@@ -506,18 +508,29 @@ function finishWorkout() {
   render();
 }
 
-function startTimer(seconds) {
+function formatRest(seconds) {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
+function showRestTime() {
+  timerText.textContent = formatRest(Math.max(0, restLeft));
+}
+
+function startTimer(seconds, label) {
   stopTimer();
   restLeft = seconds;
   timerBar.classList.remove("hidden");
-  timerText.textContent = `Rest ${restLeft}`;
+  timerLabel.textContent = label ? `Rest · ${label}` : "Rest";
+  showRestTime();
   timerId = setInterval(() => {
     restLeft -= 1;
     if (restLeft <= 0) {
       stopTimer();
       return;
     }
-    timerText.textContent = `Rest ${restLeft}`;
+    showRestTime();
   }, 1000);
 }
 
@@ -640,6 +653,7 @@ function renderWorkout() {
       ${log.later ? `<p class="later-note">You skipped this earlier. Do it now.</p>` : ""}
       <h2>${exercise.name}</h2>
       <p class="meta">${exercise.machine} · ${exercise.target}</p>
+      <p class="rest-hint">Rest ${exercise.rest} seconds after each set.</p>
       <img class="machine-photo" src="${exercise.photo}" alt="${exercise.machine} machine" />
       <p class="hint">${exercise.how}</p>
       <a class="video-link" href="${exercise.video}" target="_blank" rel="noopener">Watch this machine in the Planet Fitness video</a>
@@ -718,7 +732,7 @@ function renderWorkout() {
   };
   document.getElementById("doneSetBtn").onclick = () => {
     set.done = true;
-    startTimer(exercise.rest);
+    startTimer(exercise.rest, exercise.name);
     if (!lastSet) {
       session.setIndex += 1;
       saveState();
@@ -768,6 +782,11 @@ historyBtn.onclick = () => {
   render();
 };
 timerSkip.onclick = stopTimer;
+timerPlus.onclick = () => {
+  if (!timerId) return;
+  restLeft += 15;
+  showRestTime();
+};
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })

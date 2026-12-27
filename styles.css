@@ -17,7 +17,7 @@ body {
   background: var(--bg);
   color: var(--text);
   min-height: 100vh;
-  padding-bottom: 88px;
+  padding-bottom: 120px;
 }
 
 .top {
@@ -234,23 +234,46 @@ button {
   background: var(--yellow);
 }
 
+.rest-hint {
+  margin: 6px 0 0;
+  color: var(--purple);
+  font-weight: 700;
+}
 .timer {
   position: fixed;
   left: 12px;
   right: 12px;
-  bottom: 16px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
   background: var(--purple-dark);
   color: white;
-  border-radius: 16px;
+  border-radius: 18px;
   padding: 14px 16px;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
+  box-shadow: 0 8px 24px rgba(47, 17, 77, 0.28);
+}
+.timer-label {
+  margin: 0 0 2px;
+  color: var(--yellow);
+  font-size: 13px;
+  font-weight: 700;
+}
+.timer strong {
+  display: block;
+  font-size: 32px;
+  line-height: 1;
+}
+.timer-actions {
+  display: flex;
+  gap: 8px;
 }
 .timer button {
   background: var(--yellow);
   color: var(--purple-dark);
-  padding: 8px 12px;
+  padding: 10px 12px;
+  font-weight: 700;
 }
 .hidden { display: none !important; }
 
