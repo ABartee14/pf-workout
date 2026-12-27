@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="PF Workout" />
+  <meta name="theme-color" content="#4b1d78" />
+  <title>Planet Fitness Workout</title>
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="styles.css?v=8" />
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="eyebrow">Planet Fitness</p>
+      <h1>Workout</h1>
+    </div>
+    <button class="ghost" id="historyBtn" type="button">History</button>
+  </header>
+
+  <main id="app"></main>
+
+  <div class="timer hidden" id="timerBar">
+    <span id="timerText">Rest 60</span>
+    <button type="button" id="timerSkip">Skip</button>
+  </div>
+
+  <script src="app.js?v=8"></script>
+</body>
+</html>

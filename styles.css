@@ -1,0 +1,242 @@
+:root {
+  --purple: #4b1d78;
+  --purple-dark: #2f114d;
+  --yellow: #f5c518;
+  --bg: #f6f1fb;
+  --card: #ffffff;
+  --text: #1d1328;
+  --muted: #6b5b7a;
+  --line: #e4d8ef;
+  --good: #1f7a4d;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  padding-bottom: 88px;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 20px 18px 12px;
+  background: var(--purple);
+  color: white;
+}
+.eyebrow {
+  margin: 0;
+  color: var(--yellow);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+h1, h2, h3 { margin: 0; }
+h1 { font-size: 28px; }
+h2 { font-size: 24px; }
+h3 { font-size: 20px; }
+
+main { padding: 16px; }
+
+.lead {
+  margin: 0 0 16px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.card, .day, .exercise, .history-item {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+
+.day {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.day strong { display: block; font-size: 20px; margin-bottom: 4px; }
+.day span { color: var(--muted); }
+
+button {
+  font: inherit;
+  border: 0;
+  border-radius: 14px;
+  padding: 14px 16px;
+  cursor: pointer;
+}
+.primary {
+  width: 100%;
+  background: var(--purple);
+  color: white;
+  font-weight: 700;
+}
+.secondary {
+  width: 100%;
+  background: #efe6f7;
+  color: var(--purple-dark);
+  font-weight: 650;
+  margin-top: 8px;
+}
+.ghost {
+  background: transparent;
+  color: white;
+  border: 1px solid rgba(255,255,255,0.35);
+  padding: 8px 12px;
+}
+.yellow {
+  background: var(--yellow);
+  color: var(--purple-dark);
+  font-weight: 700;
+}
+
+.machine-photo {
+  width: 100%;
+  height: 240px;
+  object-fit: contain;
+  border-radius: 14px;
+  background: #f3eef8;
+  margin: 12px 0;
+}
+
+.meta, .hint, .last {
+  color: var(--muted);
+  line-height: 1.4;
+}
+.hint { margin: 8px 0 0; }
+.last {
+  background: #f7f1dc;
+  color: #5a4300;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 12px 0;
+}
+.last.up {
+  background: #d9f3e4;
+  color: #1f7a4d;
+  font-weight: 700;
+}
+
+.set-pills {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+.pill {
+  flex: 1;
+  background: #efe6f7;
+  color: var(--purple-dark);
+  font-weight: 700;
+  padding: 10px 8px;
+}
+.pill.active {
+  background: var(--purple);
+  color: white;
+}
+.pill.done {
+  background: #d9f3e4;
+  color: var(--good);
+}
+.stepper {
+  display: grid;
+  grid-template-columns: 72px 1fr 72px;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0;
+}
+.stepper button {
+  height: 64px;
+  font-size: 32px;
+  font-weight: 700;
+  background: #efe6f7;
+  color: var(--purple-dark);
+}
+.stepper .value {
+  text-align: center;
+}
+.stepper .value strong {
+  display: block;
+  font-size: 36px;
+  line-height: 1;
+}
+.stepper .value span {
+  color: var(--muted);
+  font-size: 14px;
+}
+.quick-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.row-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.video-link {
+  display: inline-block;
+  margin-top: 10px;
+  color: var(--purple);
+  font-weight: 650;
+}
+
+.progress {
+  height: 8px;
+  background: #eadff4;
+  border-radius: 99px;
+  overflow: hidden;
+  margin: 8px 0 16px;
+}
+.progress > div {
+  height: 100%;
+  background: var(--yellow);
+}
+
+.timer {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 16px;
+  background: var(--purple-dark);
+  color: white;
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.timer button {
+  background: var(--yellow);
+  color: var(--purple-dark);
+  padding: 8px 12px;
+}
+.hidden { display: none !important; }
+
+.small { font-size: 14px; color: var(--muted); }
+.done { color: var(--good); font-weight: 700; }
+
+.phone-card { text-align: center; }
+.phone-qr {
+  width: 196px;
+  height: 196px;
+  margin: 12px auto 8px;
+  display: block;
+  background: white;
+  border-radius: 12px;
+}
+.phone-url {
+  margin: 0;
+  font-weight: 700;
+  color: var(--purple-dark);
+  word-break: break-all;
+}
