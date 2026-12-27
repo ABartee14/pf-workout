@@ -16,7 +16,7 @@ const DAYS = {
   chest: {
     id: "chest",
     name: "Chest + Biceps",
-    blurb: "Same day as your old sheet, now on Planet Fitness machines.",
+    blurb: "Chest and biceps, one machine after the other.",
     exercises: [
       {
         id: "chest-press",
@@ -30,28 +30,6 @@ const DAYS = {
         how: "Sit with the handles at mid-chest. Press forward, then come back slow. This replaces bench press.",
       },
       {
-        id: "incline-press",
-        name: "Incline Press",
-        machine: "Incline Press",
-        photo: "machines/incline-press.jpg",
-        video: VIDEOS.chest,
-        target: "3 sets of 8–12",
-        rest: 90,
-        sets: 3,
-        how: "If your club has this machine, sit with the handles a little higher than a regular chest press. Press up and forward. If it is missing, do Chest Press again.",
-      },
-      {
-        id: "pec-deck",
-        name: "Pec Deck",
-        machine: "Pectoral Fly / Pec Deck",
-        photo: "machines/pec-deck.jpg",
-        video: VIDEOS.chest,
-        target: "3 sets of 10–15",
-        rest: 60,
-        sets: 3,
-        how: "Set the arms so you feel a stretch. Bring the pads together in front of your chest.",
-      },
-      {
         id: "bicep-curl",
         name: "Bicep Curl",
         machine: "Bicep Curl",
@@ -61,6 +39,17 @@ const DAYS = {
         rest: 60,
         sets: 3,
         how: "Rest your arms on the pad. Curl the handles up, then lower slowly. This replaces the EZ-bar.",
+      },
+      {
+        id: "incline-press",
+        name: "Incline Press",
+        machine: "Incline Press",
+        photo: "machines/incline-press.jpg",
+        video: VIDEOS.chest,
+        target: "3 sets of 8–12",
+        rest: 90,
+        sets: 3,
+        how: "If your club has this machine, sit with the handles a little higher than a regular chest press. Press up and forward. If it is missing, do Chest Press again.",
       },
       {
         id: "cable-curl",
@@ -73,12 +62,23 @@ const DAYS = {
         sets: 3,
         how: "Use the low pulley and a straight bar or rope. Keep elbows still and curl up.",
       },
+      {
+        id: "pec-deck",
+        name: "Pec Deck",
+        machine: "Pectoral Fly / Pec Deck",
+        photo: "machines/pec-deck.jpg",
+        video: VIDEOS.chest,
+        target: "3 sets of 10–15",
+        rest: 60,
+        sets: 3,
+        how: "Set the arms so you feel a stretch. Bring the pads together in front of your chest.",
+      },
     ],
   },
   back: {
     id: "back",
     name: "Back + Triceps",
-    blurb: "Pulling machines plus the tricep machines from the arm video.",
+    blurb: "Back and triceps, one machine after the other.",
     exercises: [
       {
         id: "lat-pulldown",
@@ -92,28 +92,6 @@ const DAYS = {
         how: "Hold the bar a little wider than your shoulders. Pull it to your upper chest.",
       },
       {
-        id: "seated-row",
-        name: "Seated Row",
-        machine: "Seated Row / Low Row",
-        photo: "machines/seated-row.jpg",
-        video: VIDEOS.back,
-        target: "3 sets of 8–12",
-        rest: 90,
-        sets: 3,
-        how: "Sit tall and pull the handles to your stomach. Squeeze your shoulder blades.",
-      },
-      {
-        id: "back-extension",
-        name: "Back Extension",
-        machine: "Back Extension",
-        photo: "machines/back-extension.jpg",
-        video: VIDEOS.back,
-        target: "3 sets of 10–12",
-        rest: 60,
-        sets: 3,
-        how: "Pad against your upper back. Lean back in a smooth line, then return forward.",
-      },
-      {
         id: "tricep-press",
         name: "Tricep Press",
         machine: "Tricep Press / Tricep Extension",
@@ -123,6 +101,17 @@ const DAYS = {
         rest: 60,
         sets: 3,
         how: "Keep your elbows in. Push the handles down or forward until your arms are straight.",
+      },
+      {
+        id: "seated-row",
+        name: "Seated Row",
+        machine: "Seated Row / Low Row",
+        photo: "machines/seated-row.jpg",
+        video: VIDEOS.back,
+        target: "3 sets of 8–12",
+        rest: 90,
+        sets: 3,
+        how: "Sit tall and pull the handles to your stomach. Squeeze your shoulder blades.",
       },
       {
         id: "rope-pushdown",
@@ -135,12 +124,23 @@ const DAYS = {
         sets: 3,
         how: "Clip a rope to the high pulley. Keep elbows at your sides and push down.",
       },
+      {
+        id: "back-extension",
+        name: "Back Extension",
+        machine: "Back Extension",
+        photo: "machines/back-extension.jpg",
+        video: VIDEOS.back,
+        target: "3 sets of 10–12",
+        rest: 60,
+        sets: 3,
+        how: "Pad against your upper back. Lean back in a smooth line, then return forward.",
+      },
     ],
   },
   legs: {
     id: "legs",
     name: "Legs + Shoulders",
-    blurb: "Leg machines from the Planet Fitness videos, plus the shoulder press.",
+    blurb: "Legs and shoulders, one machine after the other.",
     exercises: [
       {
         id: "leg-press",
@@ -154,39 +154,6 @@ const DAYS = {
         how: "Feet about shoulder width on the platform. Lower with control, then press away.",
       },
       {
-        id: "leg-extension",
-        name: "Leg Extension",
-        machine: "Leg Extension",
-        photo: "machines/leg-extension.jpg",
-        video: VIDEOS.legs2,
-        target: "3 sets of 10–15",
-        rest: 60,
-        sets: 3,
-        how: "Pad sits just above your ankles. Straighten your legs, then lower slowly.",
-      },
-      {
-        id: "leg-curl",
-        name: "Seated Leg Curl",
-        machine: "Seated Leg Curl",
-        photo: "machines/leg-curl.jpg",
-        video: VIDEOS.legs,
-        target: "3 sets of 10–15",
-        rest: 60,
-        sets: 3,
-        how: "Pad behind your ankles. Curl your heels down and back, then return slow.",
-      },
-      {
-        id: "calf-raise",
-        name: "Calf Raise",
-        machine: "Calf Machine",
-        photo: "machines/calf-raise.jpg",
-        video: VIDEOS.legs,
-        target: "3 sets of 10–15",
-        rest: 45,
-        sets: 3,
-        how: "Set the pads on your thighs or knees. Put the balls of your feet on the platform and raise your heels.",
-      },
-      {
         id: "shoulder-press",
         name: "Shoulder Press",
         machine: "Shoulder Press",
@@ -196,6 +163,17 @@ const DAYS = {
         rest: 75,
         sets: 3,
         how: "Handles start near shoulder height. Press up, then lower with control.",
+      },
+      {
+        id: "leg-extension",
+        name: "Leg Extension",
+        machine: "Leg Extension",
+        photo: "machines/leg-extension.jpg",
+        video: VIDEOS.legs2,
+        target: "3 sets of 10–15",
+        rest: 60,
+        sets: 3,
+        how: "Pad sits just above your ankles. Straighten your legs, then lower slowly.",
       },
       {
         id: "lateral-raise",
@@ -209,6 +187,17 @@ const DAYS = {
         how: "Sit with the pads against your arms. Raise out to the sides to about shoulder height, then lower slow.",
       },
       {
+        id: "leg-curl",
+        name: "Seated Leg Curl",
+        machine: "Seated Leg Curl",
+        photo: "machines/leg-curl.jpg",
+        video: VIDEOS.legs,
+        target: "3 sets of 10–15",
+        rest: 60,
+        sets: 3,
+        how: "Pad behind your ankles. Curl your heels down and back, then return slow.",
+      },
+      {
         id: "rear-delt",
         name: "Rear Delt Fly",
         machine: "Pec Deck, facing the pad",
@@ -218,6 +207,17 @@ const DAYS = {
         rest: 45,
         sets: 2,
         how: "Sit facing the pad. Open your arms out to the sides and squeeze the back of your shoulders.",
+      },
+      {
+        id: "calf-raise",
+        name: "Calf Raise",
+        machine: "Calf Machine",
+        photo: "machines/calf-raise.jpg",
+        video: VIDEOS.legs,
+        target: "3 sets of 10–15",
+        rest: 45,
+        sets: 3,
+        how: "Set the pads on your thighs or knees. Put the balls of your feet on the platform and raise your heels.",
       },
     ],
   },
@@ -376,6 +376,12 @@ function nextDayId() {
   const last = [...state.history].reverse().find((h) => order.includes(h.dayId));
   if (!last) return "chest";
   return order[(order.indexOf(last.dayId) + 1) % order.length];
+}
+
+function followingDayName(dayId) {
+  const order = ["chest", "back", "legs"];
+  const nextId = order[(order.indexOf(dayId) + 1) % order.length];
+  return DAYS[nextId].name;
 }
 
 function startWorkout(dayId, withAbs) {
@@ -552,13 +558,14 @@ function renderHome() {
   const next = DAYS[nextDayId()];
   const last = state.history[state.history.length - 1];
   app.innerHTML = `
-    <p class="lead">Pick today’s workout. Tap the big plus and minus buttons. You do not need to type numbers.</p>
-    ${phoneCard()}
     ${state.current ? `<button class="primary" id="resumeBtn" type="button">Continue today’s workout</button>` : ""}
-    <button class="day" data-start="${next.id}" type="button">
-      <strong>Next: ${next.name}</strong>
+    <button class="day next-day" data-start="${next.id}" type="button">
+      <strong>Today: ${next.name}</strong>
       <span>${next.blurb}</span>
+      <span class="small">After this workout, next time is ${followingDayName(next.id)}. This keeps rotating even if you skip a week.</span>
     </button>
+    <p class="lead">Tap the big workout at the top. You can still pick a different day below.</p>
+    ${phoneCard()}
     ${Object.values(DAYS).filter((day) => day.id !== "abs").map((day) => `
       <button class="day" data-start="${day.id}" type="button">
         <strong>${day.name}</strong>

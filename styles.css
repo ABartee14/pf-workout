@@ -62,7 +62,15 @@ main { padding: 16px; }
   cursor: pointer;
 }
 .day strong { display: block; font-size: 20px; margin-bottom: 4px; }
-.day span { color: var(--muted); }
+.day span { color: var(--muted); display: block; }
+.next-day {
+  background: var(--purple);
+  border-color: var(--purple);
+  color: white;
+}
+.next-day strong { font-size: 26px; }
+.next-day span { color: #f3e8ff; }
+.next-day .small { margin-top: 8px; color: #f5c518; }
 
 button {
   font: inherit;
