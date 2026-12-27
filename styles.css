@@ -30,9 +30,23 @@ body {
   color: white;
 }
 .verse {
-  margin: 0 0 10px;
+  margin: 0 0 14px;
+  text-align: center;
+}
+.verse-ref {
+  display: block;
+  margin-bottom: 4px;
   color: #c9ddb8;
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.verse-text {
+  display: block;
+  color: #fffdf8;
+  font-size: 17px;
+  font-weight: 650;
   line-height: 1.35;
 }
 .top-row {
