@@ -297,6 +297,10 @@ state.current = syncCurrentPlan(state.current);
 let view = { name: "home" };
 let timerId = null;
 let restLeft = 0;
+let swipeStartX = 0;
+let swipeStartY = 0;
+let swipeActive = false;
+let swipeHandled = false;
 
 function loadState() {
   try {
@@ -475,12 +479,43 @@ function syncCurrentPlan(session) {
   return session;
 }
 
+function machineDone(log) {
+  return Boolean(log && log.sets && log.sets.length && log.sets.every((set) => set.done));
+}
+
 function skipMachineForLater() {
   const session = state.current;
   if (!session || session.index >= session.exercises.length - 1) return;
   const [moved] = session.exercises.splice(session.index, 1);
   moved.later = true;
   session.exercises.push(moved);
+  session.setIndex = firstOpenSet(session.exercises[session.index]);
+  saveState();
+  render();
+}
+
+function goNextBySwipe() {
+  const session = state.current;
+  if (!session) return;
+  const log = session.exercises[session.index];
+  if (session.index >= session.exercises.length - 1) {
+    if (machineDone(log)) finishWorkout();
+    return;
+  }
+  if (!machineDone(log)) {
+    skipMachineForLater();
+    return;
+  }
+  session.index += 1;
+  session.setIndex = firstOpenSet(session.exercises[session.index]);
+  saveState();
+  render();
+}
+
+function goPrevBySwipe() {
+  const session = state.current;
+  if (!session || session.index === 0) return;
+  session.index -= 1;
   session.setIndex = firstOpenSet(session.exercises[session.index]);
   saveState();
   render();
@@ -501,10 +536,11 @@ function finishWorkout() {
     withAbs: session.withAbs,
     exercises,
   });
+  const dayId = session.dayId;
   state.current = null;
   saveState();
   stopTimer();
-  view = { name: "home" };
+  view = { name: "done", dayId };
   render();
 }
 
@@ -679,7 +715,7 @@ function renderWorkout() {
         <button class="secondary" id="copyPrevBtn" type="button">Copy previous set</button>
       </div>
       <button class="primary" id="doneSetBtn" type="button" style="margin-top:12px;">${lastSet ? (session.index === plan.length - 1 ? "Finish workout" : "Done, next machine") : "Set done"}</button>
-      ${session.index < plan.length - 1 ? `<button class="secondary" id="skipMachineBtn" type="button">Skip for now, do at the end</button>` : ""}
+      <p class="swipe-hint">${session.index < plan.length - 1 ? "Swipe left if this machine is busy. It comes back at the end." : "This is the last machine."}</p>
       <button class="secondary" id="prevBtn" type="button">Back</button>
     </div>
   `;
@@ -716,8 +752,6 @@ function renderWorkout() {
       render();
     };
   });
-  const skipBtn = document.getElementById("skipMachineBtn");
-  if (skipBtn) skipBtn.onclick = skipMachineForLater;
   document.getElementById("prevBtn").onclick = () => {
     if (session.setIndex > 0) {
       session.setIndex -= 1;
@@ -770,17 +804,85 @@ function renderHistory() {
   document.getElementById("backHome").onclick = () => { view = { name: "home" }; render(); };
 }
 
+function renderDone() {
+  const day = DAYS[view.dayId];
+  const next = DAYS[nextDayId()];
+  app.innerHTML = `
+    <div class="done-card">
+      <p class="done-kicker">Workout done</p>
+      <h2>${day ? day.name : "Workout"}</h2>
+      <p>Nice work. The screen is green so you know it is finished.</p>
+      <p>Next time: ${next.name}</p>
+      <button class="primary" id="doneHomeBtn" type="button">Back to home</button>
+    </div>
+  `;
+  document.getElementById("doneHomeBtn").onclick = () => {
+    view = { name: "home" };
+    render();
+  };
+}
+
 function render() {
+  document.body.classList.toggle("workout-done", view.name === "done");
   historyBtn.textContent = view.name === "history" ? "Home" : "History";
   if (view.name === "history") renderHistory();
   else if (view.name === "workout") renderWorkout();
+  else if (view.name === "done") renderDone();
   else renderHome();
 }
 
+function swipePoint(event) {
+  if (event.changedTouches && event.changedTouches[0]) return event.changedTouches[0];
+  return event;
+}
+
+function onSwipeStart(event) {
+  if (view.name !== "workout") return;
+  const point = swipePoint(event);
+  swipeStartX = point.clientX;
+  swipeStartY = point.clientY;
+  swipeActive = true;
+  swipeHandled = false;
+}
+
+function onSwipeEnd(event) {
+  if (!swipeActive || view.name !== "workout") return;
+  swipeActive = false;
+  const point = swipePoint(event);
+  const dx = point.clientX - swipeStartX;
+  const dy = point.clientY - swipeStartY;
+  if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+  swipeHandled = true;
+  setTimeout(() => { swipeHandled = false; }, 400);
+  if (dx < 0) goNextBySwipe();
+  else goPrevBySwipe();
+}
+
 historyBtn.onclick = () => {
-  view = { name: view.name === "history" ? "home" : "history" };
+  if (view.name === "done") {
+    view = { name: "history" };
+  } else {
+    view = { name: view.name === "history" ? "home" : "history" };
+  }
   render();
 };
+
+app.addEventListener("touchstart", onSwipeStart, { passive: true });
+app.addEventListener("touchend", onSwipeEnd, { passive: true });
+app.addEventListener("pointerdown", (event) => {
+  if (event.pointerType === "touch") return;
+  onSwipeStart(event);
+});
+app.addEventListener("pointerup", (event) => {
+  if (event.pointerType === "touch") return;
+  onSwipeEnd(event);
+});
+app.addEventListener("click", (event) => {
+  if (!swipeHandled) return;
+  swipeHandled = false;
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
 timerSkip.onclick = stopTimer;
 timerPlus.onclick = () => {
   if (!timerId) return;

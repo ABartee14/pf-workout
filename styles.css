@@ -215,6 +215,43 @@ button {
   margin: 0 0 10px;
   font-weight: 700;
 }
+.swipe-hint {
+  margin: 10px 0 0;
+  color: var(--purple);
+  font-weight: 700;
+  text-align: center;
+}
+body.workout-done {
+  background: #1f7a4d;
+}
+body.workout-done .top {
+  background: #16653e;
+}
+.done-card {
+  background: white;
+  border-radius: 18px;
+  padding: 24px 18px;
+  margin-top: 12px;
+  text-align: center;
+}
+.done-kicker {
+  margin: 0 0 8px;
+  color: #1f7a4d;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.done-card h2 {
+  margin-bottom: 10px;
+}
+.done-card p {
+  color: var(--muted);
+  line-height: 1.4;
+}
+.done-card .primary {
+  margin-top: 16px;
+}
 .video-link {
   display: inline-block;
   margin-top: 10px;
