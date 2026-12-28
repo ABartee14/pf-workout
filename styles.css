@@ -277,6 +277,35 @@ body.workout-done .top {
 .done-card .primary {
   margin-top: 16px;
 }
+.goal-card strong {
+  display: block;
+  margin-bottom: 6px;
+}
+.celebrate {
+  background: #e4f0e6;
+  border-radius: 14px;
+  padding: 12px;
+  margin: 12px 0;
+}
+.celebrate-item {
+  margin: 6px 0 0;
+  color: #2c5a38;
+  font-weight: 700;
+}
+.calorie-box {
+  background: #f4f0e6;
+  border-radius: 14px;
+  padding: 12px;
+  margin: 12px 0;
+}
+.calorie-box strong {
+  display: block;
+  font-size: 28px;
+  margin-bottom: 6px;
+}
+.calorie-box p {
+  margin: 4px 0;
+}
 .video-link {
   display: inline-block;
   margin-top: 10px;

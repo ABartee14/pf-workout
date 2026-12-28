@@ -249,7 +249,117 @@ const DAYS = {
       },
     ],
   },
+  stretch: {
+    id: "stretch",
+    name: "Stretch",
+    blurb: "A short cooldown. Hold each stretch and breathe.",
+    exercises: [
+      {
+        id: "chest-stretch",
+        name: "Chest Stretch",
+        machine: "Doorway or wall",
+        target: "Hold 30 seconds each side",
+        rest: 15,
+        sets: 2,
+        hold: 30,
+        stretch: true,
+        how: "Put your forearm on a wall or doorway. Turn your body away until you feel a gentle stretch across your chest. Switch sides.",
+      },
+      {
+        id: "shoulder-stretch",
+        name: "Shoulder Stretch",
+        machine: "Standing",
+        target: "Hold 30 seconds each side",
+        rest: 15,
+        sets: 2,
+        hold: 30,
+        stretch: true,
+        how: "Pull one arm across your chest. Keep the shoulder down. Switch sides.",
+      },
+      {
+        id: "tricep-stretch",
+        name: "Triceps Stretch",
+        machine: "Standing",
+        target: "Hold 30 seconds each side",
+        rest: 15,
+        sets: 2,
+        hold: 30,
+        stretch: true,
+        how: "Reach one hand down your back. Gently press the elbow with the other hand. Switch sides.",
+      },
+      {
+        id: "hip-stretch",
+        name: "Hip Flexor Stretch",
+        machine: "Half kneel",
+        target: "Hold 30 seconds each side",
+        rest: 15,
+        sets: 2,
+        hold: 30,
+        stretch: true,
+        how: "Kneel on one knee. Tuck your hips under and lean forward a little. Switch sides.",
+      },
+      {
+        id: "hamstring-stretch",
+        name: "Hamstring Stretch",
+        machine: "Standing or seated",
+        target: "Hold 30 seconds each side",
+        rest: 15,
+        sets: 2,
+        hold: 30,
+        stretch: true,
+        how: "Put one heel forward with the toes up. Hinge at the hips until you feel the back of the leg. Switch sides.",
+      },
+      {
+        id: "quad-stretch",
+        name: "Quad Stretch",
+        machine: "Standing",
+        target: "Hold 30 seconds each side",
+        rest: 15,
+        sets: 2,
+        hold: 30,
+        stretch: true,
+        how: "Hold a wall for balance. Pull one heel toward your seat. Keep knees close. Switch sides.",
+      },
+      {
+        id: "glute-stretch",
+        name: "Glute Stretch",
+        machine: "Seated figure-4",
+        target: "Hold 30 seconds each side",
+        rest: 15,
+        sets: 2,
+        hold: 30,
+        stretch: true,
+        how: "Sit and cross one ankle over the other knee. Lean forward until you feel the hip. Switch sides.",
+      },
+      {
+        id: "child-pose",
+        name: "Child's Pose",
+        machine: "Floor",
+        target: "Hold 45 seconds",
+        rest: 15,
+        sets: 1,
+        hold: 45,
+        stretch: true,
+        how: "Sit your hips back toward your heels and reach your arms forward. Breathe slow.",
+      },
+    ],
+  },
 };
+
+const BENCHMARKS = {
+  "chest-press": [50, 75, 100, 125],
+  "incline-press": [40, 60, 80, 100],
+  "pec-deck": [120, 150, 180],
+  "bicep-curl": [60, 80, 100],
+  "lat-pulldown": [100, 120, 140, 160],
+  "seated-row": [125, 150, 175, 200],
+  "leg-press": [150, 200, 250, 300],
+  "shoulder-press": [40, 60, 80, 100],
+  "leg-extension": [80, 110, 140],
+  "leg-curl": [70, 100, 130],
+};
+
+const WORKOUT_MARKS = [1, 5, 10, 25, 50];
 
 const SEED_HISTORY = [
   {
@@ -326,10 +436,18 @@ function loadState() {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
     if (saved && Array.isArray(saved.history)) {
       saved.current = normalizeSession(saved.current);
+      saved.profile = normalizeProfile(saved.profile);
       return rememberLegsYesterday(saved);
     }
   } catch (err) {}
-  return rememberLegsYesterday({ history: SEED_HISTORY.slice(), current: null });
+  return rememberLegsYesterday({ history: SEED_HISTORY.slice(), current: null, profile: normalizeProfile() });
+}
+
+function normalizeProfile(profile) {
+  return {
+    weightLb: Number(profile?.weightLb) || 0,
+    heightIn: Number(profile?.heightIn) || 0,
+  };
 }
 
 function normalizeSession(session) {
@@ -339,6 +457,7 @@ function normalizeSession(session) {
     ex.sets = ex.sets.map((set) => ({
       weight: Number(set.weight) || 0,
       reps: Number(set.reps) || 0,
+      hold: Number(set.hold) || 0,
       done: Boolean(set.done),
     }));
   });
@@ -378,7 +497,7 @@ function coachMessage(exercise, prev) {
   if (readyToIncrease(exercise, prev)) {
     return `Time to go up. Last time you hit ${max} reps on every set. Try ${weight + 5} pounds today.`;
   }
-  return `Stay at ${weight} pounds. Try to add a rep. Go up in weight after every set reaches ${max}.`;
+  return `Stay at ${weight} pounds. Try to add a rep. Go up in weight after every set reaches ${max}. Goal is strength, not bodybuilding size.`;
 }
 
 function lastSets(exerciseId) {
@@ -391,9 +510,19 @@ function lastSets(exerciseId) {
 
 function formatSets(sets) {
   return sets
-    .filter((s) => s.weight || s.reps)
-    .map((s) => `${s.weight || 0} × ${s.reps || 0}`)
+    .filter((s) => s.weight || s.reps || s.hold)
+    .map((s) => (s.hold && !s.weight && !s.reps ? `${s.hold}s hold` : `${s.weight || 0} × ${s.reps || 0}`))
     .join("   ");
+}
+
+function heightLabel(inches) {
+  const total = Number(inches) || 0;
+  if (!total) return "not set";
+  return `${Math.floor(total / 12)} ft ${total % 12} in`;
+}
+
+function profileReady() {
+  return Boolean(state.profile?.weightLb && state.profile?.heightIn);
 }
 
 function nextDayId() {
@@ -409,46 +538,44 @@ function followingDayName(dayId) {
   return DAYS[nextId].name;
 }
 
-function startWorkout(dayId, withAbs) {
-  const day = DAYS[dayId];
-  const exercises = day.exercises.map((ex) => {
-    const prev = lastSets(ex.id) || [];
+function makeSets(ex) {
+  const prev = lastSets(ex.id) || [];
+  return Array.from({ length: ex.sets }, (_, i) => {
+    if (ex.stretch) {
+      return { weight: 0, reps: 0, hold: ex.hold || 30, done: false };
+    }
+    const lastWeight = Number(prev[i]?.weight) || 0;
+    const bump = readyToIncrease(ex, prev) ? 5 : 0;
     return {
-      id: ex.id,
-      sets: Array.from({ length: ex.sets }, (_, i) => {
-        const lastWeight = Number(prev[i]?.weight) || 0;
-        const bump = readyToIncrease(ex, prev) ? 5 : 0;
-        return {
-          weight: lastWeight ? lastWeight + bump : 0,
-          reps: Number(prev[i]?.reps) || 0,
-          done: false,
-        };
-      }),
+      weight: lastWeight ? lastWeight + bump : 0,
+      reps: Number(prev[i]?.reps) || 0,
+      hold: 0,
+      done: false,
     };
   });
-  if (withAbs && dayId !== "abs") {
+}
+
+function startWorkout(dayId, withAbs, withStretch) {
+  const day = DAYS[dayId];
+  const exercises = day.exercises.map((ex) => ({ id: ex.id, sets: makeSets(ex) }));
+  if (withAbs && dayId !== "abs" && dayId !== "stretch") {
     DAYS.abs.exercises.forEach((ex) => {
-      const prev = lastSets(ex.id) || [];
-      exercises.push({
-        id: ex.id,
-        sets: Array.from({ length: ex.sets }, (_, i) => {
-          const lastWeight = Number(prev[i]?.weight) || 0;
-          const bump = readyToIncrease(ex, prev) ? 5 : 0;
-          return {
-            weight: lastWeight ? lastWeight + bump : 0,
-            reps: Number(prev[i]?.reps) || 0,
-            done: false,
-          };
-        }),
-      });
+      exercises.push({ id: ex.id, sets: makeSets(ex) });
+    });
+  }
+  if (withStretch && dayId !== "stretch") {
+    DAYS.stretch.exercises.forEach((ex) => {
+      exercises.push({ id: ex.id, sets: makeSets(ex) });
     });
   }
   state.current = {
     dayId,
     withAbs: Boolean(withAbs),
+    withStretch: Boolean(withStretch),
     startedAt: new Date().toISOString(),
     index: 0,
     setIndex: 0,
+    cardio: { type: "walk", minutes: 0, miles: 0 },
     exercises,
   };
   saveState();
@@ -461,6 +588,7 @@ function dayPlan(session) {
   if (!day) return [];
   const list = day.exercises.slice();
   if (session.withAbs && session.dayId !== "abs") list.push(...DAYS.abs.exercises);
+  if (session.withStretch && session.dayId !== "stretch") list.push(...DAYS.stretch.exercises);
   return list;
 }
 
@@ -486,11 +614,7 @@ function syncCurrentPlan(session) {
     const prev = lastSets(ex.id) || [];
     kept.push({
       id: ex.id,
-      sets: Array.from({ length: ex.sets }, (_, i) => ({
-        weight: Number(prev[i]?.weight) || 0,
-        reps: Number(prev[i]?.reps) || 0,
-        done: false,
-      })),
+      sets: makeSets(ex),
     });
   });
   session.exercises = kept;
@@ -518,7 +642,7 @@ function goNextBySwipe() {
   if (!session) return;
   const log = session.exercises[session.index];
   if (session.index >= session.exercises.length - 1) {
-    if (machineDone(log)) finishWorkout();
+    if (machineDone(log)) openWrapUp();
     return;
   }
   if (!machineDone(log)) {
@@ -540,6 +664,81 @@ function goPrevBySwipe() {
   render();
 }
 
+function openWrapUp() {
+  if (!state.current) return;
+  if (!state.current.cardio) state.current.cardio = { type: "walk", minutes: 0, miles: 0 };
+  stopTimer();
+  view = { name: "wrapup" };
+  render();
+}
+
+function weightKg() {
+  return (Number(state.profile?.weightLb) || 0) / 2.20462;
+}
+
+function cardioMet(type, minutes, miles) {
+  const hours = (Number(minutes) || 0) / 60;
+  const mph = hours > 0 && Number(miles) > 0 ? Number(miles) / hours : 0;
+  if (type === "run") {
+    if (mph >= 8) return 11.8;
+    if (mph >= 7) return 11.0;
+    if (mph >= 6) return 9.8;
+    if (mph >= 5) return 8.3;
+    return 7.0;
+  }
+  if (mph >= 4) return 5.0;
+  if (mph >= 3.5) return 4.3;
+  if (mph >= 2.5) return 3.5;
+  return 2.8;
+}
+
+function estimateCalories(session, cardio) {
+  const kg = weightKg();
+  if (!kg) return null;
+  const started = Date.parse(session.startedAt);
+  const cardioMinutes = Number(cardio?.minutes) || 0;
+  let liftMinutes = 30;
+  if (started) {
+    liftMinutes = Math.max(8, Math.round((Date.now() - started) / 60000) - cardioMinutes);
+  }
+  const liftMet = session.dayId === "stretch" ? 2.5 : 5;
+  const liftCals = Math.round(liftMet * kg * (liftMinutes / 60));
+  const cardioCals = cardioMinutes
+    ? Math.round(cardioMet(cardio.type, cardioMinutes, cardio.miles) * kg * (cardioMinutes / 60))
+    : 0;
+  return { liftMinutes, liftCals, cardioCals, total: liftCals + cardioCals };
+}
+
+function bestWeight(sets) {
+  if (!sets || !sets.length) return 0;
+  return Math.max(...sets.map((set) => Number(set.weight) || 0));
+}
+
+function previousBest(exerciseId) {
+  let best = 0;
+  state.history.forEach((item) => {
+    best = Math.max(best, bestWeight(item.exercises?.[exerciseId]));
+  });
+  return best;
+}
+
+function newBenchmarks(exercises, dayId) {
+  const hits = [];
+  Object.entries(BENCHMARKS).forEach(([id, marks]) => {
+    const now = bestWeight(exercises[id]);
+    const before = previousBest(id);
+    const name = Object.values(DAYS).flatMap((day) => day.exercises).find((ex) => ex.id === id)?.name || id;
+    marks.forEach((mark) => {
+      if (now >= mark && before < mark) hits.push(`${name}: ${mark} lb`);
+    });
+  });
+  if (["chest", "back", "legs"].includes(dayId)) {
+    const count = state.history.filter((item) => ["chest", "back", "legs"].includes(item.dayId)).length + 1;
+    if (WORKOUT_MARKS.includes(count)) hits.push(`${count} strength workout${count === 1 ? "" : "s"} finished`);
+  }
+  return hits;
+}
+
 function finishWorkout() {
   const session = state.current;
   const exercises = {};
@@ -547,19 +746,27 @@ function finishWorkout() {
     exercises[ex.id] = ex.sets.map((s) => ({
       weight: Number(s.weight) || 0,
       reps: Number(s.reps) || 0,
+      hold: Number(s.hold) || 0,
     }));
   });
+  const cardio = session.cardio || { type: "walk", minutes: 0, miles: 0 };
+  const calories = estimateCalories(session, cardio);
+  const benchmarks = newBenchmarks(exercises, session.dayId);
   state.history.push({
     date: new Date().toISOString().slice(0, 10),
     dayId: session.dayId,
     withAbs: session.withAbs,
+    withStretch: session.withStretch,
+    cardio,
+    calories,
+    benchmarks,
     exercises,
   });
   const dayId = session.dayId;
   state.current = null;
   saveState();
   stopTimer();
-  view = { name: "done", dayId };
+  view = { name: "done", dayId, calories, benchmarks, cardio };
   render();
 }
 
@@ -617,11 +824,49 @@ function progressHtml() {
   return rows.join("");
 }
 
+function profileCard() {
+  const weight = Number(state.profile.weightLb) || 0;
+  const height = Number(state.profile.heightIn) || 0;
+  return `
+    <div class="card">
+      <strong>Your stats</strong>
+      <p class="small">Weight and height are used to estimate calories. Goal: get stronger, not bigger like a bodybuilder.</p>
+      <div class="stepper">
+        <button type="button" id="profileWeightDown">−</button>
+        <div class="value"><strong>${weight || "—"}</strong><span>pounds</span></div>
+        <button type="button" id="profileWeightUp">+</button>
+      </div>
+      <div class="stepper">
+        <button type="button" id="profileHeightDown">−</button>
+        <div class="value"><strong>${height ? heightLabel(height) : "—"}</strong><span>height</span></div>
+        <button type="button" id="profileHeightUp">+</button>
+      </div>
+    </div>
+  `;
+}
+
+function bindProfileCard() {
+  const bump = (field, amount, min, max) => {
+    const current = Number(state.profile[field]) || (field === "weightLb" ? 150 : 68);
+    state.profile[field] = Math.min(max, Math.max(min, current + amount));
+    saveState();
+    render();
+  };
+  document.getElementById("profileWeightDown").onclick = () => bump("weightLb", -5, 80, 400);
+  document.getElementById("profileWeightUp").onclick = () => bump("weightLb", 5, 80, 400);
+  document.getElementById("profileHeightDown").onclick = () => bump("heightIn", -1, 48, 84);
+  document.getElementById("profileHeightUp").onclick = () => bump("heightIn", 1, 48, 84);
+}
+
 function renderHome() {
   const next = DAYS[nextDayId()];
   const last = state.history[state.history.length - 1];
   app.innerHTML = `
     ${state.current ? `<button class="primary" id="resumeBtn" type="button">Continue today’s workout</button>` : ""}
+    <div class="card goal-card">
+      <strong>Goal: get stronger</strong>
+      <p class="small">Build strength with the machines. This is not a bodybuilding plan. Add weight when every set hits the top of the range.</p>
+    </div>
     <div class="next-block">
       <p class="next-label">Next workout</p>
       <button class="day next-day" data-start="${next.id}" type="button">
@@ -632,7 +877,7 @@ function renderHome() {
     </div>
     <div class="split" role="separator"></div>
     <p class="lead">Or pick a different day</p>
-    ${Object.values(DAYS).filter((day) => day.id !== "abs" && day.id !== next.id).map((day) => `
+    ${Object.values(DAYS).filter((day) => day.id !== "abs" && day.id !== "stretch" && day.id !== next.id).map((day) => `
       <button class="day" data-start="${day.id}" type="button">
         <strong>${day.name}</strong>
         <span>${day.blurb}</span>
@@ -642,12 +887,18 @@ function renderHome() {
       <strong>Abs Finisher</strong>
       <span>${DAYS.abs.blurb}</span>
     </button>
+    <button class="day" data-start="stretch" type="button">
+      <strong>Stretch</strong>
+      <span>${DAYS.stretch.blurb}</span>
+    </button>
+    <button class="secondary" id="nextStretchBtn" type="button">${next.name}, then Stretch</button>
     ${next.id !== "chest" ? `<button class="secondary" id="chestAbsBtn" type="button">Chest + Biceps, then Abs</button>` : ""}
     ${next.id !== "back" ? `<button class="secondary" id="backAbsBtn" type="button">Back + Triceps, then Abs</button>` : ""}
+    ${profileCard()}
     <div class="card">
       <p class="small">${last ? `Last saved: ${DAYS[last.dayId]?.name || last.dayId} on ${last.date}` : "No workouts saved yet."}</p>
       <p class="small">The app will tell you when it is time to add weight.</p>
-      <p class="small">Tap History to see your progress.</p>
+      <p class="small">Tap History to see your progress and benchmarks.</p>
     </div>
   `;
   const resume = document.getElementById("resumeBtn");
@@ -655,13 +906,15 @@ function renderHome() {
   app.querySelectorAll("[data-start]").forEach((btn) => {
     btn.onclick = () => {
       const dayId = btn.getAttribute("data-start");
-      startWorkout(dayId, false);
+      startWorkout(dayId, false, false);
     };
   });
+  document.getElementById("nextStretchBtn").onclick = () => startWorkout(next.id, false, true);
   const chestAbsBtn = document.getElementById("chestAbsBtn");
   const backAbsBtn = document.getElementById("backAbsBtn");
-  if (chestAbsBtn) chestAbsBtn.onclick = () => startWorkout("chest", true);
-  if (backAbsBtn) backAbsBtn.onclick = () => startWorkout("back", true);
+  if (chestAbsBtn) chestAbsBtn.onclick = () => startWorkout("chest", true, false);
+  if (backAbsBtn) backAbsBtn.onclick = () => startWorkout("back", true, false);
+  bindProfileCard();
 }
 
 function renderWorkout() {
@@ -678,24 +931,32 @@ function renderWorkout() {
   if (session.setIndex == null) session.setIndex = 0;
   const set = log.sets[session.setIndex];
   const lastSet = session.setIndex === log.sets.length - 1;
+  const stretch = Boolean(exercise.stretch);
   app.innerHTML = `
-    <p class="small">${DAYS[session.dayId].name} · Machine ${session.index + 1} of ${plan.length}</p>
+    <p class="small">${DAYS[session.dayId].name} · ${stretch ? "Stretch" : "Machine"} ${session.index + 1} of ${plan.length}</p>
     <div class="progress"><div style="width:${((session.index + 1) / plan.length) * 100}%"></div></div>
     <div class="exercise">
       ${log.later ? `<p class="later-note">You skipped this earlier. Do it now.</p>` : ""}
       <h2>${exercise.name}</h2>
       <p class="meta">${exercise.machine} · ${exercise.target}</p>
-      <p class="rest-hint">Rest ${exercise.rest} seconds after each set.</p>
-      <img class="machine-photo" src="${exercise.photo}" alt="${exercise.machine} machine" />
+      <p class="rest-hint">${stretch ? "Move slow. Do not force the stretch." : `Rest ${exercise.rest} seconds after each set.`}</p>
+      ${exercise.photo ? `<img class="machine-photo" src="${exercise.photo}" alt="${exercise.machine} machine" />` : ""}
       <p class="hint">${exercise.how}</p>
-      <a class="video-link" href="${exercise.video}" target="_blank" rel="noopener">Watch this machine in the Planet Fitness video</a>
-      <div class="last ${readyToIncrease(exercise, prev) ? "up" : ""}">${coachMessage(exercise, prev)}</div>
-      ${prev ? `<p class="small">Last time: ${formatSets(prev)}</p>` : ""}
+      ${exercise.video ? `<a class="video-link" href="${exercise.video}" target="_blank" rel="noopener">Watch this machine in the Planet Fitness video</a>` : ""}
+      ${stretch ? `<div class="last">Hold steady and breathe. This helps you recover so you can get stronger next time.</div>` : `<div class="last ${readyToIncrease(exercise, prev) ? "up" : ""}">${coachMessage(exercise, prev)}</div>`}
+      ${prev && !stretch ? `<p class="small">Last time: ${formatSets(prev)}</p>` : ""}
       <div class="set-pills">
         ${log.sets.map((item, i) => `
-          <button class="pill ${i === session.setIndex ? "active" : ""} ${item.done ? "done" : ""}" data-set="${i}" type="button">Set ${i + 1}</button>
+          <button class="pill ${i === session.setIndex ? "active" : ""} ${item.done ? "done" : ""}" data-set="${i}" type="button">${stretch ? (log.sets.length > 1 ? `Side ${i + 1}` : "Hold") : `Set ${i + 1}`}</button>
         `).join("")}
       </div>
+      ${stretch ? `
+      <div class="stepper">
+        <button type="button" id="holdDown">−</button>
+        <div class="value"><strong>${set.hold || exercise.hold || 30}</strong><span>seconds</span></div>
+        <button type="button" id="holdUp">+</button>
+      </div>
+      ` : `
       <div class="stepper">
         <button type="button" id="weightDown">−</button>
         <div class="value"><strong>${set.weight || 0}</strong><span>pounds</span></div>
@@ -710,8 +971,9 @@ function renderWorkout() {
         <button class="secondary" id="sameLastBtn" type="button">Same as last time</button>
         <button class="secondary" id="copyPrevBtn" type="button">Copy previous set</button>
       </div>
-      <button class="primary" id="doneSetBtn" type="button" style="margin-top:12px;">${lastSet ? (session.index === plan.length - 1 ? "Finish workout" : "Done, next machine") : "Set done"}</button>
-      <p class="swipe-hint">${session.index < plan.length - 1 ? "Swipe left if this machine is busy. It comes back at the end." : "This is the last machine."}</p>
+      `}
+      <button class="primary" id="doneSetBtn" type="button" style="margin-top:12px;">${lastSet ? (session.index === plan.length - 1 ? "Finish workout" : stretch ? "Done, next stretch" : "Done, next machine") : stretch ? "Hold done" : "Set done"}</button>
+      <p class="swipe-hint">${session.index < plan.length - 1 ? (stretch ? "Swipe left to go to the next stretch." : "Swipe left if this machine is busy. It comes back at the end.") : "This is the last one."}</p>
       <button class="secondary" id="prevBtn" type="button">Back</button>
     </div>
   `;
@@ -720,27 +982,33 @@ function renderWorkout() {
     saveState();
     render();
   };
-  document.getElementById("weightDown").onclick = () => bump("weight", -5, 0);
-  document.getElementById("weightUp").onclick = () => bump("weight", 5, 0);
-  document.getElementById("repsDown").onclick = () => bump("reps", -1, 0);
-  document.getElementById("repsUp").onclick = () => bump("reps", 1, 0);
-  document.getElementById("sameLastBtn").onclick = () => {
-    if (!prev) return;
-    log.sets.forEach((item, i) => {
-      item.weight = Number(prev[i]?.weight) || item.weight;
-      item.reps = Number(prev[i]?.reps) || item.reps;
-    });
-    saveState();
-    render();
-  };
-  document.getElementById("copyPrevBtn").onclick = () => {
-    if (session.setIndex === 0) return;
-    const before = log.sets[session.setIndex - 1];
-    set.weight = before.weight;
-    set.reps = before.reps;
-    saveState();
-    render();
-  };
+  if (stretch) {
+    if (!set.hold) set.hold = exercise.hold || 30;
+    document.getElementById("holdDown").onclick = () => bump("hold", -5, 10);
+    document.getElementById("holdUp").onclick = () => bump("hold", 5, 10);
+  } else {
+    document.getElementById("weightDown").onclick = () => bump("weight", -5, 0);
+    document.getElementById("weightUp").onclick = () => bump("weight", 5, 0);
+    document.getElementById("repsDown").onclick = () => bump("reps", -1, 0);
+    document.getElementById("repsUp").onclick = () => bump("reps", 1, 0);
+    document.getElementById("sameLastBtn").onclick = () => {
+      if (!prev) return;
+      log.sets.forEach((item, i) => {
+        item.weight = Number(prev[i]?.weight) || item.weight;
+        item.reps = Number(prev[i]?.reps) || item.reps;
+      });
+      saveState();
+      render();
+    };
+    document.getElementById("copyPrevBtn").onclick = () => {
+      if (session.setIndex === 0) return;
+      const before = log.sets[session.setIndex - 1];
+      set.weight = before.weight;
+      set.reps = before.reps;
+      saveState();
+      render();
+    };
+  }
   app.querySelectorAll("[data-set]").forEach((btn) => {
     btn.onclick = () => {
       session.setIndex = Number(btn.getAttribute("data-set"));
@@ -769,7 +1037,7 @@ function renderWorkout() {
       render();
       return;
     }
-    if (session.index === plan.length - 1) finishWorkout();
+    if (session.index === plan.length - 1) openWrapUp();
     else {
       session.index += 1;
       session.setIndex = 0;
@@ -790,6 +1058,9 @@ function renderHistory() {
       <div class="history-item">
         <strong>${DAYS[item.dayId]?.name || item.dayId}</strong>
         <p class="small">${item.date}${item.note ? " · " + item.note : ""}</p>
+        ${item.cardio && item.cardio.minutes ? `<p class="small">${item.cardio.type === "run" ? "Run" : "Walk"}: ${item.cardio.minutes} min · ${item.cardio.miles || 0} miles</p>` : ""}
+        ${item.calories ? `<p class="small">Estimated calories: ${item.calories.total}</p>` : ""}
+        ${item.benchmarks && item.benchmarks.length ? `<p class="small">Benchmarks: ${item.benchmarks.join(", ")}</p>` : ""}
         ${Object.entries(item.exercises || {}).map(([id, sets]) => {
           const name = Object.values(DAYS).flatMap((d) => d.exercises).find((ex) => ex.id === id)?.name || id;
           return `<p class="small">${name}: ${formatSets(sets)}</p>`;
@@ -800,14 +1071,88 @@ function renderHistory() {
   document.getElementById("backHome").onclick = () => { view = { name: "home" }; render(); };
 }
 
+function renderWrapUp() {
+  const session = state.current;
+  if (!session) {
+    view = { name: "home" };
+    renderHome();
+    return;
+  }
+  if (!session.cardio) session.cardio = { type: "walk", minutes: 0, miles: 0 };
+  const cardio = session.cardio;
+  const preview = estimateCalories(session, cardio);
+  app.innerHTML = `
+    <div class="card">
+      <p class="next-label">After the workout</p>
+      <h2>Walk or run?</h2>
+      <p class="small">Enter how long you went and how far. Skip this if you did not do cardio.</p>
+      <div class="quick-row">
+        <button class="pill ${cardio.type === "walk" ? "active" : ""}" id="walkBtn" type="button">Walk</button>
+        <button class="pill ${cardio.type === "run" ? "active" : ""}" id="runBtn" type="button">Run</button>
+      </div>
+      <div class="stepper">
+        <button type="button" id="minDown">−</button>
+        <div class="value"><strong>${cardio.minutes || 0}</strong><span>minutes</span></div>
+        <button type="button" id="minUp">+</button>
+      </div>
+      <div class="stepper">
+        <button type="button" id="mileDown">−</button>
+        <div class="value"><strong>${Number(cardio.miles || 0).toFixed(1)}</strong><span>miles</span></div>
+        <button type="button" id="mileUp">+</button>
+      </div>
+    </div>
+    ${profileReady() ? "" : profileCard()}
+    <div class="card">
+      <strong>Estimated calories</strong>
+      <p class="small">${preview ? `${preview.total} total · workout ${preview.liftCals} · cardio ${preview.cardioCals}` : "Add your weight and height to estimate calories."}</p>
+    </div>
+    <button class="primary" id="saveWorkoutBtn" type="button">Save workout</button>
+    <button class="secondary" id="skipCardioBtn" type="button">No cardio today</button>
+  `;
+  const bumpCardio = (field, amount, min) => {
+    cardio[field] = Math.max(min, Number(((Number(cardio[field]) || 0) + amount).toFixed(1)));
+    saveState();
+    render();
+  };
+  document.getElementById("walkBtn").onclick = () => { cardio.type = "walk"; saveState(); render(); };
+  document.getElementById("runBtn").onclick = () => { cardio.type = "run"; saveState(); render(); };
+  document.getElementById("minDown").onclick = () => bumpCardio("minutes", -1, 0);
+  document.getElementById("minUp").onclick = () => bumpCardio("minutes", 1, 0);
+  document.getElementById("mileDown").onclick = () => bumpCardio("miles", -0.1, 0);
+  document.getElementById("mileUp").onclick = () => bumpCardio("miles", 0.1, 0);
+  if (!profileReady()) bindProfileCard();
+  document.getElementById("saveWorkoutBtn").onclick = finishWorkout;
+  document.getElementById("skipCardioBtn").onclick = () => {
+    session.cardio = { type: "walk", minutes: 0, miles: 0 };
+    finishWorkout();
+  };
+}
+
 function renderDone() {
   const day = DAYS[view.dayId];
   const next = DAYS[nextDayId()];
+  const calories = view.calories;
+  const benchmarks = view.benchmarks || [];
+  const cardio = view.cardio || {};
   app.innerHTML = `
     <div class="done-card">
       <p class="done-kicker">Workout done</p>
       <h2>${day ? day.name : "Workout"}</h2>
       <p>Nice work. The screen is green so you know it is finished.</p>
+      ${benchmarks.length ? `
+        <div class="celebrate">
+          <p class="done-kicker">Benchmark hit</p>
+          ${benchmarks.map((item) => `<p class="celebrate-item">${item}</p>`).join("")}
+        </div>
+      ` : ""}
+      ${calories ? `
+        <div class="calorie-box">
+          <strong>${calories.total} calories</strong>
+          <p>Workout: ${calories.liftCals}</p>
+          <p>${cardio.minutes ? `${cardio.type === "run" ? "Run" : "Walk"}: ${calories.cardioCals}` : "Cardio: 0"}</p>
+          <p class="small">This is an estimate from your weight, time, and distance.</p>
+        </div>
+      ` : `<p>Add your weight and height on the home screen to estimate calories next time.</p>`}
       <p>Next time: ${next.name}</p>
       <button class="primary" id="doneHomeBtn" type="button">Back to home</button>
     </div>
@@ -823,6 +1168,7 @@ function render() {
   historyBtn.textContent = view.name === "history" ? "Home" : "History";
   if (view.name === "history") renderHistory();
   else if (view.name === "workout") renderWorkout();
+  else if (view.name === "wrapup") renderWrapUp();
   else if (view.name === "done") renderDone();
   else renderHome();
 }
