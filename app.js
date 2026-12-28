@@ -661,9 +661,7 @@ function coachMessage(exercise, prev) {
       : "First time on this machine. Start light and find a weight you can control.";
   }
   const { max } = repRange(exercise.target);
-  const weights = prev.map((set) => Number(set.weight) || 0).filter((weight) => weight > 0);
-  const weight = weights[0] || 0;
-  const sameWeight = weights.every((item) => item === weight);
+  const weight = workingWeightFrom(prev);
   if (exercise.bodyweight) {
     if (prev.every((set) => Number(set.reps) >= max)) {
       return `Nice work. Last time you hit ${max} reps on every set. Slow the lowering today, or pause at the top.`;
@@ -671,14 +669,7 @@ function coachMessage(exercise, prev) {
     return `Stay with body weight. Try to add a rep. After every set reaches ${max}, slow the lowering.`;
   }
   if (readyToIncrease(exercise, prev)) {
-    const nextWeights = weights.map((item) => item + 5);
-    const nextLabel = nextWeights.every((item) => item === nextWeights[0])
-      ? `${nextWeights[0]} pounds`
-      : `${nextWeights.join(", ")} pounds`;
-    return `Time to go up. Last time you hit ${max} reps on every set. Try ${nextLabel} today.`;
-  }
-  if (!sameWeight) {
-    return `Stay at last time’s weights: ${weights.join(", ")} pounds. Try to add a rep. Go up in weight after every set reaches ${max}.`;
+    return `Time to go up. Last time you hit ${max} reps on every set. Try ${weight + 5} pounds today.`;
   }
   return `Stay at ${weight} pounds. Try to add a rep. Go up in weight after every set reaches ${max}.`;
 }
@@ -811,14 +802,27 @@ function followingDayName(dayId) {
   return DAYS[nextId].name;
 }
 
-function startWeightFor(ex, prev, index = 0) {
-  const lastWeight = Number(prev[index]?.weight) || Number(prev[0]?.weight) || Number((prev.find((set) => Number(set.weight) > 0) || {}).weight) || 0;
+function workingWeightFrom(prev) {
+  return (prev || []).reduce((max, set) => Math.max(max, Number(set.weight) || 0), 0);
+}
+
+function startWeightFor(ex, prev) {
+  const lastWeight = workingWeightFrom(prev);
   if (!lastWeight) return 0;
   return lastWeight + (readyToIncrease(ex, prev) ? 5 : 0);
 }
 
+function startRepsFor(prev, index) {
+  const working = workingWeightFrom(prev);
+  const sameSet = prev[index];
+  if (sameSet && Number(sameSet.weight) === working) return Number(sameSet.reps) || 0;
+  const workingSet = [...(prev || [])].reverse().find((set) => Number(set.weight) === working);
+  return Number(workingSet?.reps) || Number(sameSet?.reps) || 0;
+}
+
 function makeSets(ex) {
   const prev = lastSets(ex.id) || [];
+  const startWeight = startWeightFor(ex, prev);
   return Array.from({ length: ex.sets }, (_, i) => {
     if (ex.stretch || ex.timed) {
       const lastHold = Number(prev[i]?.hold) || ex.hold || 30;
@@ -826,8 +830,8 @@ function makeSets(ex) {
       return { weight: 0, reps: 0, hold: bumpHold ? lastHold + 5 : lastHold, done: false };
     }
     return {
-      weight: startWeightFor(ex, prev, i),
-      reps: Number(prev[i]?.reps) || 0,
+      weight: startWeight,
+      reps: startRepsFor(prev, i),
       hold: 0,
       done: false,
     };
@@ -1697,8 +1701,8 @@ function renderWorkout() {
     document.getElementById("sameLastBtn").onclick = () => {
       if (!prev) return;
       log.sets.forEach((item, i) => {
-        item.weight = Number(prev[i]?.weight) || item.weight;
-        item.reps = Number(prev[i]?.reps) || item.reps;
+        item.weight = startWeightFor(exercise, prev) || item.weight;
+        item.reps = startRepsFor(prev, i) || item.reps;
       });
       saveState();
       render();
