@@ -224,6 +224,19 @@ button {
   gap: 8px;
   margin-top: 8px;
 }
+.cardio-types {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  margin: 12px 0;
+}
+.cardio-block {
+  margin-top: 14px;
+}
+.cardio-block strong {
+  display: block;
+  margin-bottom: 4px;
+}
 
 .row-actions {
   display: grid;
@@ -276,10 +289,6 @@ body.workout-done .top {
 }
 .done-card .primary {
   margin-top: 16px;
-}
-.goal-card strong {
-  display: block;
-  margin-bottom: 6px;
 }
 .celebrate {
   background: #e4f0e6;

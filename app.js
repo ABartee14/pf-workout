@@ -249,6 +249,12 @@ const DAYS = {
       },
     ],
   },
+  treadmill: {
+    id: "treadmill",
+    name: "Treadmill",
+    blurb: "Log a walk, run, or mix.",
+    exercises: [],
+  },
   stretch: {
     id: "stretch",
     name: "Stretch",
@@ -497,7 +503,7 @@ function coachMessage(exercise, prev) {
   if (readyToIncrease(exercise, prev)) {
     return `Time to go up. Last time you hit ${max} reps on every set. Try ${weight + 5} pounds today.`;
   }
-  return `Stay at ${weight} pounds. Try to add a rep. Go up in weight after every set reaches ${max}. Goal is strength, not bodybuilding size.`;
+  return `Stay at ${weight} pounds. Try to add a rep. Go up in weight after every set reaches ${max}.`;
 }
 
 function lastSets(exerciseId) {
@@ -508,10 +514,14 @@ function lastSets(exerciseId) {
   return null;
 }
 
-function formatSets(sets) {
+function formatSets(sets, exercise) {
   return sets
     .filter((s) => s.weight || s.reps || s.hold)
-    .map((s) => (s.hold && !s.weight && !s.reps ? `${s.hold}s hold` : `${s.weight || 0} × ${s.reps || 0}`))
+    .map((s) => {
+      if (s.hold && !s.weight && !s.reps) return `${s.hold}s hold`;
+      if (exercise && exercise.bodyweight) return `${s.reps || 0} reps`;
+      return `${s.weight || 0} × ${s.reps || 0}`;
+    })
     .join("   ");
 }
 
@@ -519,6 +529,13 @@ function heightLabel(inches) {
   const total = Number(inches) || 0;
   if (!total) return "not set";
   return `${Math.floor(total / 12)} ft ${total % 12} in`;
+}
+
+function localDateStamp(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function profileReady() {
@@ -575,11 +592,29 @@ function startWorkout(dayId, withAbs, withStretch) {
     startedAt: new Date().toISOString(),
     index: 0,
     setIndex: 0,
-    cardio: { type: "walk", minutes: 0, miles: 0 },
+    cardio: { ...emptyCardio(), type: "mix" },
+    cardioLogged: false,
     exercises,
   };
   saveState();
-  view = { name: "workout" };
+  view = { name: "cardio" };
+  render();
+}
+
+function startTreadmill() {
+  state.current = {
+    dayId: "treadmill",
+    withAbs: false,
+    withStretch: false,
+    startedAt: new Date().toISOString(),
+    index: 0,
+    setIndex: 0,
+    cardio: { ...emptyCardio(), type: "mix" },
+    cardioLogged: false,
+    exercises: [],
+  };
+  saveState();
+  view = { name: "cardio" };
   render();
 }
 
@@ -666,9 +701,32 @@ function goPrevBySwipe() {
 
 function openWrapUp() {
   if (!state.current) return;
-  if (!state.current.cardio) state.current.cardio = { type: "walk", minutes: 0, miles: 0 };
   stopTimer();
-  view = { name: "wrapup" };
+  finishWorkout();
+}
+
+function saveCardioAndContinue() {
+  const session = state.current;
+  if (!session) return;
+  if (!session.cardio) session.cardio = emptyCardio();
+  const cardio = session.cardio;
+  const totals = cardioTotals(cardio);
+  cardio.minutes = totals.minutes;
+  cardio.miles = totals.miles;
+  if (cardio.type === "mix") {
+    const parts = mixParts(cardio);
+    cardio.walkMinutes = parts.walkMinutes;
+    cardio.walkMiles = parts.walkMiles;
+    cardio.runMinutes = parts.runMinutes;
+    cardio.runMiles = parts.runMiles;
+  }
+  session.cardioLogged = true;
+  saveState();
+  if (session.dayId === "treadmill") {
+    finishWorkout();
+    return;
+  }
+  view = { name: "workout" };
   render();
 }
 
@@ -707,6 +765,73 @@ const MOVE = {
   "knee-raise": { rom: 0.4, body: 0.35 },
 };
 
+function emptyCardio() {
+  return {
+    type: "walk",
+    minutes: 0,
+    miles: 0,
+    walkMinutes: 0,
+    walkMiles: 0,
+    runMinutes: 0,
+    runMiles: 0,
+  };
+}
+
+const MIX_WALK_MPH = 4.2;
+const MIX_RUN_MPH = 60 / 11;
+
+function mixParts(cardio) {
+  const savedWalk = Number(cardio?.walkMinutes) || 0;
+  const savedRun = Number(cardio?.runMinutes) || 0;
+  if (savedWalk || savedRun) {
+    return {
+      walkMinutes: savedWalk,
+      walkMiles: Number(cardio.walkMiles) || 0,
+      runMinutes: savedRun,
+      runMiles: Number(cardio.runMiles) || 0,
+    };
+  }
+  const minutes = Number(cardio?.minutes) || 0;
+  const miles = Number(cardio?.miles) || 0;
+  const walkMinutes = minutes / 2;
+  const runMinutes = minutes / 2;
+  if (miles > 0) {
+    const walkShare = MIX_WALK_MPH / (MIX_WALK_MPH + MIX_RUN_MPH);
+    const walkMiles = miles * walkShare;
+    return { walkMinutes, walkMiles, runMinutes, runMiles: miles - walkMiles };
+  }
+  return {
+    walkMinutes,
+    walkMiles: MIX_WALK_MPH * walkMinutes / 60,
+    runMinutes,
+    runMiles: MIX_RUN_MPH * runMinutes / 60,
+  };
+}
+
+function cardioTotals(cardio) {
+  if (!cardio) return { minutes: 0, miles: 0 };
+  if (cardio.type === "mix") {
+    const parts = mixParts(cardio);
+    const minutes = Number(cardio.minutes) || (parts.walkMinutes + parts.runMinutes);
+    const miles = Number(cardio.miles) || (parts.walkMiles + parts.runMiles);
+    return {
+      minutes,
+      miles: Number(miles.toFixed(1)),
+    };
+  }
+  return {
+    minutes: Number(cardio.minutes) || 0,
+    miles: Number(cardio.miles) || 0,
+  };
+}
+
+function cardioSummary(cardio) {
+  const totals = cardioTotals(cardio);
+  if (!totals.minutes) return "";
+  if (cardio.type === "mix") return `Mix: ${totals.minutes} min · ${totals.miles || 0} miles`;
+  return `${cardio.type === "run" ? "Run" : "Walk"}: ${totals.minutes} min · ${totals.miles || 0} miles`;
+}
+
 function cardioKcal(type, minutes, miles, kg) {
   if (!minutes || !kg) return 0;
   const hours = minutes / 60;
@@ -717,6 +842,16 @@ function cardioKcal(type, minutes, miles, kg) {
     : (0.1 * metersPerMin + 3.5);
   const netVo2 = Math.max(0, vo2 - 3.5);
   return Math.round((netVo2 * kg / 1000) * 5 * minutes);
+}
+
+function cardioCalories(cardio, kg) {
+  if (!cardio || !kg) return 0;
+  if (cardio.type === "mix") {
+    const parts = mixParts(cardio);
+    return cardioKcal("walk", parts.walkMinutes, parts.walkMiles, kg)
+      + cardioKcal("run", parts.runMinutes, parts.runMiles, kg);
+  }
+  return cardioKcal(cardio.type, Number(cardio.minutes) || 0, Number(cardio.miles) || 0, kg);
 }
 
 function estimateCalories(session, cardio) {
@@ -747,20 +882,21 @@ function estimateCalories(session, cardio) {
       if (index < doneSets.length - 1) restSeconds += Number(def.rest) || 60;
     });
   });
-  const expectedSeconds = Math.max(8 * 60, workSeconds + restSeconds + stretchSeconds);
+  const hasLiftWork = workSeconds + restSeconds + stretchSeconds > 0;
+  const expectedSeconds = hasLiftWork ? Math.max(8 * 60, workSeconds + restSeconds + stretchSeconds) : 0;
   const started = Date.parse(session.startedAt);
-  const cardioMinutes = Number(cardio?.minutes) || 0;
+  const cardioMinutes = cardioTotals(cardio).minutes;
   let sessionSeconds = expectedSeconds;
   if (started) {
     const elapsed = Math.max(0, Math.round((Date.now() - started) / 1000) - cardioMinutes * 60);
     sessionSeconds = Math.min(Math.max(elapsed, expectedSeconds), Math.round(expectedSeconds * 1.35));
   }
-  const liftMinutes = sessionSeconds / 60;
+  const liftMinutes = hasLiftWork ? sessionSeconds / 60 : 0;
   const base = bodyLb * 0.022 * liftMinutes;
   const effort = volume * 0.028;
   const stretchKcal = bodyLb * 0.018 * (stretchSeconds / 60);
-  const liftCals = Math.round(base + effort + stretchKcal);
-  const cardioCals = cardioKcal(cardio?.type, cardioMinutes, Number(cardio?.miles) || 0, kg);
+  const liftCals = hasLiftWork ? Math.round(base + effort + stretchKcal) : 0;
+  const cardioCals = cardioCalories(cardio, kg);
   return {
     liftMinutes: Math.round(liftMinutes),
     liftCals,
@@ -809,11 +945,11 @@ function finishWorkout() {
       hold: Number(s.hold) || 0,
     }));
   });
-  const cardio = session.cardio || { type: "walk", minutes: 0, miles: 0 };
+  const cardio = session.cardio || emptyCardio();
   const calories = estimateCalories(session, cardio);
   const benchmarks = newBenchmarks(exercises, session.dayId);
   state.history.push({
-    date: new Date().toISOString().slice(0, 10),
+    date: localDateStamp(),
     dayId: session.dayId,
     withAbs: session.withAbs,
     withStretch: session.withStretch,
@@ -875,7 +1011,7 @@ function progressHtml() {
     return `
       <div class="history-item">
         <strong>${exercise.name}</strong>
-        <p class="small">Last: ${formatSets(last.sets)} on ${last.date}</p>
+        <p class="small">Last: ${formatSets(last.sets, exercise)} on ${last.date}</p>
         <p class="small">${exercise.bodyweight ? `Best set: ${Math.max(...last.sets.map((set) => Number(set.reps) || 0))} reps` : `Best weight: ${best} lb · Last top set: ${lastBest} lb`}</p>
       </div>
     `;
@@ -923,10 +1059,6 @@ function renderHome() {
   const last = state.history[state.history.length - 1];
   app.innerHTML = `
     ${state.current ? `<button class="primary" id="resumeBtn" type="button">Continue today’s workout</button>` : ""}
-    <div class="card goal-card">
-      <strong>Goal: get stronger</strong>
-      <p class="small">Build strength with the machines. This is not a bodybuilding plan. Add weight when every set hits the top of the range.</p>
-    </div>
     <div class="next-block">
       <p class="next-label">Next workout</p>
       <button class="day next-day" data-start="${next.id}" type="button">
@@ -937,7 +1069,7 @@ function renderHome() {
     </div>
     <div class="split" role="separator"></div>
     <p class="lead">Or pick a different day</p>
-    ${Object.values(DAYS).filter((day) => day.id !== "abs" && day.id !== "stretch" && day.id !== next.id).map((day) => `
+    ${Object.values(DAYS).filter((day) => day.id !== "abs" && day.id !== "stretch" && day.id !== "treadmill" && day.id !== next.id).map((day) => `
       <button class="day" data-start="${day.id}" type="button">
         <strong>${day.name}</strong>
         <span>${day.blurb}</span>
@@ -951,6 +1083,10 @@ function renderHome() {
       <strong>Stretch</strong>
       <span>${DAYS.stretch.blurb}</span>
     </button>
+    <button class="day" id="treadmillBtn" type="button">
+      <strong>Treadmill</strong>
+      <span>Log a walk, run, or mix. Use this if you only did cardio.</span>
+    </button>
     <button class="secondary" id="nextStretchBtn" type="button">${next.name}, then Stretch</button>
     ${next.id !== "chest" ? `<button class="secondary" id="chestAbsBtn" type="button">Chest + Biceps, then Abs</button>` : ""}
     ${next.id !== "back" ? `<button class="secondary" id="backAbsBtn" type="button">Back + Triceps, then Abs</button>` : ""}
@@ -962,13 +1098,19 @@ function renderHome() {
     </div>
   `;
   const resume = document.getElementById("resumeBtn");
-  if (resume) resume.onclick = () => { view = { name: "workout" }; render(); };
+  if (resume) resume.onclick = () => {
+    const session = state.current;
+    const startedLifts = (session?.exercises || []).some((ex) => (ex.sets || []).some((set) => set.done));
+    view = { name: session && (session.dayId === "treadmill" || (!session.cardioLogged && !startedLifts)) ? "cardio" : "workout" };
+    render();
+  };
   app.querySelectorAll("[data-start]").forEach((btn) => {
     btn.onclick = () => {
       const dayId = btn.getAttribute("data-start");
       startWorkout(dayId, false, false);
     };
   });
+  document.getElementById("treadmillBtn").onclick = () => startTreadmill();
   document.getElementById("nextStretchBtn").onclick = () => startWorkout(next.id, false, true);
   const chestAbsBtn = document.getElementById("chestAbsBtn");
   const backAbsBtn = document.getElementById("backAbsBtn");
@@ -985,6 +1127,16 @@ function renderWorkout() {
     return;
   }
   const plan = currentPlan();
+  if (!plan.length) {
+    if (session.dayId === "treadmill") {
+      view = { name: "cardio" };
+      renderWrapUp();
+    } else {
+      view = { name: "home" };
+      renderHome();
+    }
+    return;
+  }
   const exercise = plan[session.index];
   const log = session.exercises[session.index];
   const prev = lastSets(exercise.id);
@@ -1004,7 +1156,7 @@ function renderWorkout() {
       <p class="hint">${exercise.how}</p>
       ${exercise.video ? `<a class="video-link" href="${exercise.video}" target="_blank" rel="noopener">Watch this machine in the Planet Fitness video</a>` : ""}
       ${stretch ? `<div class="last">Hold steady and breathe. This helps you recover so you can get stronger next time.</div>` : `<div class="last ${readyToIncrease(exercise, prev) ? "up" : ""}">${coachMessage(exercise, prev)}</div>`}
-      ${prev && !stretch ? `<p class="small">Last time: ${formatSets(prev)}</p>` : ""}
+      ${prev && !stretch ? `<p class="small">Last time: ${formatSets(prev, exercise)}</p>` : ""}
       <div class="set-pills">
         ${log.sets.map((item, i) => `
           <button class="pill ${i === session.setIndex ? "active" : ""} ${item.done ? "done" : ""}" data-set="${i}" type="button">${stretch ? (log.sets.length > 1 ? `Side ${i + 1}` : "Hold") : `Set ${i + 1}`}</button>
@@ -1017,11 +1169,13 @@ function renderWorkout() {
         <button type="button" id="holdUp">+</button>
       </div>
       ` : `
+      ${exercise.bodyweight ? "" : `
       <div class="stepper">
         <button type="button" id="weightDown">−</button>
         <div class="value"><strong>${set.weight || 0}</strong><span>pounds</span></div>
         <button type="button" id="weightUp">+</button>
       </div>
+      `}
       <div class="stepper">
         <button type="button" id="repsDown">−</button>
         <div class="value"><strong>${set.reps || 0}</strong><span>reps</span></div>
@@ -1047,8 +1201,10 @@ function renderWorkout() {
     document.getElementById("holdDown").onclick = () => bump("hold", -5, 10);
     document.getElementById("holdUp").onclick = () => bump("hold", 5, 10);
   } else {
-    document.getElementById("weightDown").onclick = () => bump("weight", -5, 0);
-    document.getElementById("weightUp").onclick = () => bump("weight", 5, 0);
+    if (!exercise.bodyweight) {
+      document.getElementById("weightDown").onclick = () => bump("weight", -5, 0);
+      document.getElementById("weightUp").onclick = () => bump("weight", 5, 0);
+    }
     document.getElementById("repsDown").onclick = () => bump("reps", -1, 0);
     document.getElementById("repsUp").onclick = () => bump("reps", 1, 0);
     document.getElementById("sameLastBtn").onclick = () => {
@@ -1080,7 +1236,7 @@ function renderWorkout() {
     if (session.setIndex > 0) {
       session.setIndex -= 1;
     } else if (session.index === 0) {
-      view = { name: "home" };
+      view = { name: "cardio" };
     } else {
       session.index -= 1;
       session.setIndex = session.exercises[session.index].sets.length - 1;
@@ -1118,12 +1274,13 @@ function renderHistory() {
       <div class="history-item">
         <strong>${DAYS[item.dayId]?.name || item.dayId}</strong>
         <p class="small">${item.date}${item.note ? " · " + item.note : ""}</p>
-        ${item.cardio && item.cardio.minutes ? `<p class="small">${item.cardio.type === "run" ? "Run" : "Walk"}: ${item.cardio.minutes} min · ${item.cardio.miles || 0} miles</p>` : ""}
+        ${cardioSummary(item.cardio) ? `<p class="small">${cardioSummary(item.cardio)}</p>` : ""}
         ${item.calories ? `<p class="small">Estimated calories: ${item.calories.total}</p>` : ""}
         ${item.benchmarks && item.benchmarks.length ? `<p class="small">Benchmarks: ${item.benchmarks.join(", ")}</p>` : ""}
         ${Object.entries(item.exercises || {}).map(([id, sets]) => {
-          const name = Object.values(DAYS).flatMap((d) => d.exercises).find((ex) => ex.id === id)?.name || id;
-          return `<p class="small">${name}: ${formatSets(sets)}</p>`;
+          const found = Object.values(DAYS).flatMap((d) => d.exercises).find((ex) => ex.id === id);
+          const name = found?.name || id;
+          return `<p class="small">${name}: ${formatSets(sets, found)}</p>`;
         }).join("")}
       </div>
     `).join("")}
@@ -1138,17 +1295,20 @@ function renderWrapUp() {
     renderHome();
     return;
   }
-  if (!session.cardio) session.cardio = { type: "walk", minutes: 0, miles: 0 };
+  if (!session.cardio) session.cardio = { ...emptyCardio(), type: "mix" };
   const cardio = session.cardio;
   const preview = estimateCalories(session, cardio);
+  const mix = cardio.type === "mix";
+  const onlyCardio = session.dayId === "treadmill";
   app.innerHTML = `
     <div class="card">
-      <p class="next-label">After the workout</p>
-      <h2>Walk or run?</h2>
-      <p class="small">Enter how long you went and how far. Skip this if you did not do cardio.</p>
-      <div class="quick-row">
+      <p class="next-label">${onlyCardio ? "Cardio only" : "Before the lifts"}</p>
+      <h2>Treadmill</h2>
+      <p class="small">Pick Walk, Run, or Mix. Then enter time and distance. Mix uses your usual split: half walking at 4.2 mph, half running at an 11-minute mile.</p>
+      <div class="cardio-types">
         <button class="pill ${cardio.type === "walk" ? "active" : ""}" id="walkBtn" type="button">Walk</button>
         <button class="pill ${cardio.type === "run" ? "active" : ""}" id="runBtn" type="button">Run</button>
+        <button class="pill ${mix ? "active" : ""}" id="mixBtn" type="button">Mix</button>
       </div>
       <div class="stepper">
         <button type="button" id="minDown">−</button>
@@ -1163,28 +1323,54 @@ function renderWrapUp() {
     </div>
     ${profileReady() ? "" : profileCard()}
     <div class="card">
-      <strong>Estimated calories</strong>
-      <p class="small">${preview ? `${preview.total} total · workout ${preview.liftCals} · cardio ${preview.cardioCals}` : "Add your weight and height to estimate calories."}</p>
+      <strong>Estimated treadmill calories</strong>
+      <p class="small">${preview ? `${preview.cardioCals} from the treadmill` : "Add your weight and height to estimate calories."}</p>
     </div>
-    <button class="primary" id="saveWorkoutBtn" type="button">Save workout</button>
-    <button class="secondary" id="skipCardioBtn" type="button">No cardio today</button>
+    <button class="primary" id="saveWorkoutBtn" type="button">${onlyCardio ? "Save treadmill" : "Start lifts"}</button>
+    <button class="secondary" id="skipCardioBtn" type="button">${onlyCardio ? "Back to home" : "No treadmill today"}</button>
   `;
   const bumpCardio = (field, amount, min) => {
     cardio[field] = Math.max(min, Number(((Number(cardio[field]) || 0) + amount).toFixed(1)));
     saveState();
     render();
   };
-  document.getElementById("walkBtn").onclick = () => { cardio.type = "walk"; saveState(); render(); };
-  document.getElementById("runBtn").onclick = () => { cardio.type = "run"; saveState(); render(); };
+  const setCardioType = (type) => {
+    if (cardio.type === type) return;
+    if (type === "mix" || cardio.type === "mix") {
+      const totals = cardioTotals(cardio);
+      cardio.minutes = totals.minutes;
+      cardio.miles = totals.miles;
+    }
+    cardio.walkMinutes = 0;
+    cardio.walkMiles = 0;
+    cardio.runMinutes = 0;
+    cardio.runMiles = 0;
+    cardio.type = type;
+    saveState();
+    render();
+  };
+  document.getElementById("walkBtn").onclick = () => setCardioType("walk");
+  document.getElementById("runBtn").onclick = () => setCardioType("run");
+  document.getElementById("mixBtn").onclick = () => setCardioType("mix");
   document.getElementById("minDown").onclick = () => bumpCardio("minutes", -1, 0);
   document.getElementById("minUp").onclick = () => bumpCardio("minutes", 1, 0);
   document.getElementById("mileDown").onclick = () => bumpCardio("miles", -0.1, 0);
   document.getElementById("mileUp").onclick = () => bumpCardio("miles", 0.1, 0);
   if (!profileReady()) bindProfileCard();
-  document.getElementById("saveWorkoutBtn").onclick = finishWorkout;
+  document.getElementById("saveWorkoutBtn").onclick = () => saveCardioAndContinue();
   document.getElementById("skipCardioBtn").onclick = () => {
-    session.cardio = { type: "walk", minutes: 0, miles: 0 };
-    finishWorkout();
+    if (onlyCardio) {
+      state.current = null;
+      saveState();
+      view = { name: "home" };
+      render();
+      return;
+    }
+    session.cardio = emptyCardio();
+    session.cardioLogged = true;
+    saveState();
+    view = { name: "workout" };
+    render();
   };
 }
 
@@ -1208,8 +1394,8 @@ function renderDone() {
       ${calories ? `
         <div class="calorie-box">
           <strong>${calories.total} calories</strong>
-          <p>Workout: ${calories.liftCals}</p>
-          <p>${cardio.minutes ? `${cardio.type === "run" ? "Run" : "Walk"}: ${calories.cardioCals}` : "Cardio: 0"}</p>
+          ${calories.liftCals ? `<p>Workout: ${calories.liftCals}</p>` : ""}
+          <p>${cardioTotals(cardio).minutes ? `${cardio.type === "mix" ? "Mix" : cardio.type === "run" ? "Run" : "Walk"}: ${calories.cardioCals}` : "Cardio: 0"}</p>
           <p class="small">Estimate from your sets, weight, reps, body size, and cardio.</p>
         </div>
       ` : `<p>Add your weight and height on the home screen to estimate calories next time.</p>`}
@@ -1228,7 +1414,7 @@ function render() {
   historyBtn.textContent = view.name === "history" ? "Home" : "History";
   if (view.name === "history") renderHistory();
   else if (view.name === "workout") renderWorkout();
-  else if (view.name === "wrapup") renderWrapUp();
+  else if (view.name === "cardio" || view.name === "wrapup") renderWrapUp();
   else if (view.name === "done") renderDone();
   else renderHome();
 }
