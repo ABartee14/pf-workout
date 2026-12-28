@@ -4,6 +4,7 @@ const HISTORY_KEY = "pf-workout-history";
 const HEIGHT_SET_KEY = "pf-workout-height-6ft";
 const DEFAULT_HEIGHT_IN = 72;
 const DEFAULT_WEIGHT_LB = 200;
+const CALORIE_FORMULA = 3;
 
 const VIDEOS = {
   chest: "https://www.youtube.com/watch?v=BHv2avx2yOw",
@@ -683,10 +684,10 @@ function historySession(item) {
 
 function caloriesForItem(item) {
   const saved = Number(item?.calories?.total) || 0;
-  if (saved) return saved;
-  if (!profileReady()) return 0;
+  if (saved && item.calories?.formula === CALORIE_FORMULA) return saved;
+  if (!profileReady()) return saved;
   const estimate = estimateCalories(historySession(item), item.cardio || emptyCardio());
-  return estimate ? estimate.total : 0;
+  return estimate ? estimate.total : saved;
 }
 
 function calorieTotal(items) {
@@ -697,7 +698,7 @@ function fillMissingCalories() {
   if (!profileReady()) return;
   let changed = false;
   state.history.forEach((item) => {
-    if (Number(item.calories?.total)) return;
+    if (Number(item.calories?.total) && item.calories?.formula === CALORIE_FORMULA) return;
     const estimate = estimateCalories(historySession(item), item.cardio || emptyCardio());
     if (!estimate) return;
     item.calories = estimate;
@@ -1103,6 +1104,24 @@ function cardioKcal(type, minutes, miles, kg) {
   return Math.round((netVo2 * kg / 1000) * 5 * minutes);
 }
 
+function metKcal(met, kg, minutes) {
+  if (!minutes || !kg) return 0;
+  return Math.max(0, met - 1) * 3.5 * kg / 200 * minutes;
+}
+
+function setWorkMet(machineLb, bodyLb, bodyweight) {
+  if (bodyweight) return 4.0;
+  const relative = bodyLb ? machineLb / bodyLb : 0;
+  return Math.min(6.0, 3.5 + relative * 3);
+}
+
+function mechanicalKcal(machineLb, bodyLb, bodyFrac, rom, scale, reps) {
+  const massKg = (machineLb + bodyLb * bodyFrac) / 2.20462;
+  const meters = rom * scale;
+  const joules = massKg * 9.8 * meters * reps;
+  return joules / 4184 / 0.22;
+}
+
 function cardioCalories(cardio, kg) {
   if (!cardio || !kg) return 0;
   if (cardio.type === "mix") {
@@ -1118,49 +1137,58 @@ function estimateCalories(session, cardio) {
   const bodyLb = Number(state.profile?.weightLb) || 0;
   if (!kg || !bodyLb) return null;
   const scale = romScale();
-  let volume = 0;
+  let workKcal = 0;
+  let restKcal = 0;
+  let stretchKcal = 0;
+  let loadKcal = 0;
   let workSeconds = 0;
   let restSeconds = 0;
   let stretchSeconds = 0;
+  let machinesWorked = 0;
   (session.exercises || []).forEach((log) => {
     const def = exerciseDef(log.id) || {};
     const doneSets = (log.sets || []).filter((set) => set.done);
+    if (!doneSets.length) return;
     if (def.stretch || def.timed) {
+      machinesWorked += 1;
       doneSets.forEach((set) => {
-        stretchSeconds += Number(set.hold) || def.hold || 30;
+        const hold = Number(set.hold) || def.hold || 30;
+        stretchSeconds += hold;
+        stretchKcal += metKcal(def.timed ? 3.0 : 2.3, kg, hold / 60);
       });
       return;
     }
     const move = MOVE[log.id] || { rom: 0.4, body: 0.12 };
+    let usedMachine = false;
     doneSets.forEach((set, index) => {
       const reps = Number(set.reps) || 0;
       if (!reps) return;
+      usedMachine = true;
       const machineLb = def.bodyweight ? 0 : (Number(set.weight) || 0);
-      volume += reps * (machineLb + bodyLb * move.body) * move.rom * scale;
-      workSeconds += reps * 4;
-      if (index < doneSets.length - 1) restSeconds += Number(def.rest) || 60;
+      const setSeconds = reps * 4;
+      workSeconds += setSeconds;
+      workKcal += metKcal(setWorkMet(machineLb, bodyLb, Boolean(def.bodyweight)), kg, setSeconds / 60);
+      loadKcal += mechanicalKcal(machineLb, bodyLb, move.body, move.rom, scale, reps);
+      if (index < doneSets.length - 1) {
+        const rest = Number(def.rest) || 60;
+        restSeconds += rest;
+        restKcal += metKcal(1.8, kg, rest / 60);
+      }
     });
+    if (usedMachine) machinesWorked += 1;
   });
+  const transitionSeconds = Math.max(0, machinesWorked - 1) * 75;
+  const transitionKcal = metKcal(2.5, kg, transitionSeconds / 60);
   const hasLiftWork = workSeconds + restSeconds + stretchSeconds > 0;
-  const expectedSeconds = hasLiftWork ? Math.max(8 * 60, workSeconds + restSeconds + stretchSeconds) : 0;
-  const started = Date.parse(session.startedAt);
-  const cardioMinutes = cardioTotals(cardio).minutes;
-  let sessionSeconds = expectedSeconds;
-  if (started) {
-    const elapsed = Math.max(0, Math.round((Date.now() - started) / 1000) - cardioMinutes * 60);
-    sessionSeconds = Math.min(Math.max(elapsed, expectedSeconds), Math.round(expectedSeconds * 1.35));
-  }
-  const liftMinutes = hasLiftWork ? sessionSeconds / 60 : 0;
-  const base = bodyLb * 0.022 * liftMinutes;
-  const effort = volume * 0.028;
-  const stretchKcal = bodyLb * 0.018 * (stretchSeconds / 60);
-  const liftCals = hasLiftWork ? Math.round(base + effort + stretchKcal) : 0;
+  const liftMinutes = hasLiftWork ? (workSeconds + restSeconds + stretchSeconds + transitionSeconds) / 60 : 0;
+  const liftCals = hasLiftWork ? Math.round(workKcal + restKcal + stretchKcal + transitionKcal + loadKcal) : 0;
   const cardioCals = cardioCalories(cardio, kg);
   return {
     liftMinutes: Math.round(liftMinutes),
     liftCals,
     cardioCals,
     total: liftCals + cardioCals,
+    formula: CALORIE_FORMULA,
   };
 }
 
