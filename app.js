@@ -1189,6 +1189,7 @@ function renderWorkout() {
       <button class="primary" id="doneSetBtn" type="button" style="margin-top:12px;">${lastSet ? (session.index === plan.length - 1 ? "Finish workout" : stretch ? "Done, next stretch" : "Done, next machine") : stretch ? "Hold done" : "Set done"}</button>
       <p class="swipe-hint">${session.index < plan.length - 1 ? (stretch ? "Swipe left to go to the next stretch." : "Swipe left if this machine is busy. It comes back at the end.") : "This is the last one."}</p>
       <button class="secondary" id="prevBtn" type="button">Back</button>
+      <button class="secondary" id="homeBtn" type="button">Back to home</button>
     </div>
   `;
   const bump = (field, amount, min) => {
@@ -1242,6 +1243,11 @@ function renderWorkout() {
       session.setIndex = session.exercises[session.index].sets.length - 1;
     }
     saveState();
+    render();
+  };
+  document.getElementById("homeBtn").onclick = () => {
+    saveState();
+    view = { name: "home" };
     render();
   };
   document.getElementById("doneSetBtn").onclick = () => {
@@ -1327,7 +1333,8 @@ function renderWrapUp() {
       <p class="small">${preview ? `${preview.cardioCals} from the treadmill` : "Add your weight and height to estimate calories."}</p>
     </div>
     <button class="primary" id="saveWorkoutBtn" type="button">${onlyCardio ? "Save treadmill" : "Start lifts"}</button>
-    <button class="secondary" id="skipCardioBtn" type="button">${onlyCardio ? "Back to home" : "No treadmill today"}</button>
+    ${onlyCardio ? "" : `<button class="secondary" id="skipCardioBtn" type="button">No treadmill today</button>`}
+    <button class="secondary" id="cardioBackBtn" type="button">Back</button>
   `;
   const bumpCardio = (field, amount, min) => {
     cardio[field] = Math.max(min, Number(((Number(cardio[field]) || 0) + amount).toFixed(1)));
@@ -1358,18 +1365,20 @@ function renderWrapUp() {
   document.getElementById("mileUp").onclick = () => bumpCardio("miles", 0.1, 0);
   if (!profileReady()) bindProfileCard();
   document.getElementById("saveWorkoutBtn").onclick = () => saveCardioAndContinue();
-  document.getElementById("skipCardioBtn").onclick = () => {
-    if (onlyCardio) {
-      state.current = null;
+  const skipBtn = document.getElementById("skipCardioBtn");
+  if (skipBtn) {
+    skipBtn.onclick = () => {
+      session.cardio = emptyCardio();
+      session.cardioLogged = true;
       saveState();
-      view = { name: "home" };
+      view = { name: "workout" };
       render();
-      return;
-    }
-    session.cardio = emptyCardio();
-    session.cardioLogged = true;
+    };
+  }
+  document.getElementById("cardioBackBtn").onclick = () => {
+    if (onlyCardio) state.current = null;
     saveState();
-    view = { name: "workout" };
+    view = { name: "home" };
     render();
   };
 }
