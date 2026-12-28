@@ -661,7 +661,9 @@ function coachMessage(exercise, prev) {
       : "First time on this machine. Start light and find a weight you can control.";
   }
   const { max } = repRange(exercise.target);
-  const weight = Number(prev[0]?.weight) || 0;
+  const weights = prev.map((set) => Number(set.weight) || 0).filter((weight) => weight > 0);
+  const weight = weights[0] || 0;
+  const sameWeight = weights.every((item) => item === weight);
   if (exercise.bodyweight) {
     if (prev.every((set) => Number(set.reps) >= max)) {
       return `Nice work. Last time you hit ${max} reps on every set. Slow the lowering today, or pause at the top.`;
@@ -669,7 +671,14 @@ function coachMessage(exercise, prev) {
     return `Stay with body weight. Try to add a rep. After every set reaches ${max}, slow the lowering.`;
   }
   if (readyToIncrease(exercise, prev)) {
-    return `Time to go up. Last time you hit ${max} reps on every set. Try ${weight + 5} pounds today.`;
+    const nextWeights = weights.map((item) => item + 5);
+    const nextLabel = nextWeights.every((item) => item === nextWeights[0])
+      ? `${nextWeights[0]} pounds`
+      : `${nextWeights.join(", ")} pounds`;
+    return `Time to go up. Last time you hit ${max} reps on every set. Try ${nextLabel} today.`;
+  }
+  if (!sameWeight) {
+    return `Stay at last time’s weights: ${weights.join(", ")} pounds. Try to add a rep. Go up in weight after every set reaches ${max}.`;
   }
   return `Stay at ${weight} pounds. Try to add a rep. Go up in weight after every set reaches ${max}.`;
 }
@@ -802,21 +811,22 @@ function followingDayName(dayId) {
   return DAYS[nextId].name;
 }
 
-function startWeightFor(ex, prev) {
-  const lastWeight = Number(prev[0]?.weight) || Number((prev.find((set) => Number(set.weight) > 0) || {}).weight) || 0;
+function startWeightFor(ex, prev, index = 0) {
+  const lastWeight = Number(prev[index]?.weight) || Number(prev[0]?.weight) || Number((prev.find((set) => Number(set.weight) > 0) || {}).weight) || 0;
   if (!lastWeight) return 0;
   return lastWeight + (readyToIncrease(ex, prev) ? 5 : 0);
 }
 
 function makeSets(ex) {
   const prev = lastSets(ex.id) || [];
-  const startWeight = startWeightFor(ex, prev);
   return Array.from({ length: ex.sets }, (_, i) => {
     if (ex.stretch || ex.timed) {
-      return { weight: 0, reps: 0, hold: Number(prev[i]?.hold) || ex.hold || 30, done: false };
+      const lastHold = Number(prev[i]?.hold) || ex.hold || 30;
+      const bumpHold = ex.timed && prev.length && prev.every((set) => (Number(set.hold) || 0) >= (ex.hold || 30));
+      return { weight: 0, reps: 0, hold: bumpHold ? lastHold + 5 : lastHold, done: false };
     }
     return {
-      weight: startWeight,
+      weight: startWeightFor(ex, prev, i),
       reps: Number(prev[i]?.reps) || 0,
       hold: 0,
       done: false,
