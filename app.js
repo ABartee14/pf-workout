@@ -1,5 +1,9 @@
 const STORAGE_KEY = "pf-workout-v1";
 const PROFILE_KEY = "pf-workout-profile";
+const HISTORY_KEY = "pf-workout-history";
+const HEIGHT_SET_KEY = "pf-workout-height-6ft";
+const DEFAULT_HEIGHT_IN = 72;
+const DEFAULT_WEIGHT_LB = 200;
 
 const VIDEOS = {
   chest: "https://www.youtube.com/watch?v=BHv2avx2yOw",
@@ -426,6 +430,7 @@ const timerLabel = document.getElementById("timerLabel");
 
 let state = loadState();
 state.current = syncCurrentPlan(state.current);
+applyDefaultHeight();
 saveState();
 let view = { name: "home" };
 let timerId = null;
@@ -470,17 +475,55 @@ function chooseProfile(primary, backup) {
   };
 }
 
+function readHistoryBackup() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || "null");
+    return Array.isArray(saved) ? saved : [];
+  } catch (err) {
+    return [];
+  }
+}
+
+function historyItemKey(item) {
+  return [
+    item?.date || "",
+    item?.dayId || "",
+    JSON.stringify(item?.exercises || {}),
+    JSON.stringify(item?.cardio || {}),
+    item?.note || "",
+  ].join("|");
+}
+
+function mergeHistory(primary, backup) {
+  const merged = [];
+  const seen = new Set();
+  [...(Array.isArray(primary) ? primary : []), ...(Array.isArray(backup) ? backup : [])].forEach((item) => {
+    if (!item || !item.date) return;
+    const key = historyItemKey(item);
+    if (seen.has(key)) return;
+    seen.add(key);
+    merged.push(item);
+  });
+  return merged;
+}
+
 function loadState() {
-  const backup = readSavedProfile();
+  const profileBackup = readSavedProfile();
+  const historyBackup = readHistoryBackup();
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    if (saved && Array.isArray(saved.history)) {
+    if (saved && typeof saved === "object") {
+      saved.history = mergeHistory(saved.history, historyBackup);
+      if (!saved.history.length) saved.history = SEED_HISTORY.slice();
       saved.current = normalizeSession(saved.current);
-      saved.profile = chooseProfile(saved.profile, backup);
+      saved.profile = chooseProfile(saved.profile, profileBackup);
       return rememberLegsYesterday(saved);
     }
   } catch (err) {}
-  return rememberLegsYesterday({ history: SEED_HISTORY.slice(), current: null, profile: backup });
+  if (historyBackup.length) {
+    return rememberLegsYesterday({ history: historyBackup, current: null, profile: profileBackup });
+  }
+  return rememberLegsYesterday({ history: SEED_HISTORY.slice(), current: null, profile: profileBackup });
 }
 
 function normalizeProfile(profile) {
@@ -498,10 +541,30 @@ function saveProfile() {
   }
 }
 
+function applyDefaultHeight() {
+  if (!state.profile) state.profile = normalizeProfile();
+  let changed = false;
+  if (localStorage.getItem(HEIGHT_SET_KEY) !== "1") {
+    state.profile.heightIn = DEFAULT_HEIGHT_IN;
+    localStorage.setItem(HEIGHT_SET_KEY, "1");
+    changed = true;
+  } else if (!state.profile.heightIn) {
+    state.profile.heightIn = DEFAULT_HEIGHT_IN;
+    changed = true;
+  }
+  if (!state.profile.weightLb) {
+    state.profile.weightLb = DEFAULT_WEIGHT_LB;
+    changed = true;
+  }
+  if (changed) saveProfile();
+}
+
 function normalizeSession(session) {
   if (!session) return session;
   if (session.setIndex == null) session.setIndex = 0;
+  if (!Array.isArray(session.exercises)) session.exercises = [];
   session.exercises.forEach((ex) => {
+    if (!Array.isArray(ex.sets)) ex.sets = [];
     ex.sets = ex.sets.map((set) => ({
       weight: Number(set.weight) || 0,
       reps: Number(set.reps) || 0,
@@ -512,9 +575,17 @@ function normalizeSession(session) {
   return session;
 }
 
+function saveHistoryBackup() {
+  if (!Array.isArray(state.history) || !state.history.length) return;
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(state.history));
+}
+
 function saveState() {
-  saveProfile();
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  try {
+    saveProfile();
+    saveHistoryBackup();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (err) {}
 }
 
 function repRange(target) {
@@ -594,8 +665,45 @@ function historyOnDate(date) {
   return state.history.filter((item) => item.date === date);
 }
 
+function historySession(item) {
+  return {
+    dayId: item.dayId,
+    startedAt: null,
+    exercises: Object.entries(item.exercises || {}).map(([id, sets]) => ({
+      id,
+      sets: (sets || []).map((set) => ({
+        weight: Number(set.weight) || 0,
+        reps: Number(set.reps) || 0,
+        hold: Number(set.hold) || 0,
+        done: true,
+      })),
+    })),
+  };
+}
+
+function caloriesForItem(item) {
+  const saved = Number(item?.calories?.total) || 0;
+  if (saved) return saved;
+  if (!profileReady()) return 0;
+  const estimate = estimateCalories(historySession(item), item.cardio || emptyCardio());
+  return estimate ? estimate.total : 0;
+}
+
 function calorieTotal(items) {
-  return items.reduce((sum, item) => sum + (Number(item.calories?.total) || 0), 0);
+  return items.reduce((sum, item) => sum + caloriesForItem(item), 0);
+}
+
+function fillMissingCalories() {
+  if (!profileReady()) return;
+  let changed = false;
+  state.history.forEach((item) => {
+    if (Number(item.calories?.total)) return;
+    const estimate = estimateCalories(historySession(item), item.cardio || emptyCardio());
+    if (!estimate) return;
+    item.calories = estimate;
+    changed = true;
+  });
+  if (changed) saveState();
 }
 
 function todayHistory() {
@@ -603,12 +711,14 @@ function todayHistory() {
 }
 
 function todayCard() {
-  const total = calorieTotal(todayHistory());
+  const items = todayHistory();
+  const total = calorieTotal(items);
+  const needsStats = items.length && !profileReady();
   return `
     <div class="card today-card">
       <p class="next-label">Today</p>
       <strong>${total} calories</strong>
-      <p class="small">All workouts and runs today, added up.</p>
+      <p class="small">${needsStats ? "Workout saved. Add your weight and height below to count calories." : "All workouts and runs today, added up."}</p>
     </div>
   `;
 }
@@ -802,10 +912,15 @@ function openWrapUp() {
   finishWorkout();
 }
 
-function copyWeightForward(log, fromIndex) {
-  const weight = Number(log.sets[fromIndex]?.weight) || 0;
+function copySetForward(log, fromIndex) {
+  const from = log.sets[fromIndex];
+  if (!from) return;
+  const weight = Number(from.weight) || 0;
+  const reps = Number(from.reps) || 0;
   for (let i = fromIndex + 1; i < log.sets.length; i += 1) {
-    if (!log.sets[i].done) log.sets[i].weight = weight;
+    if (log.sets[i].done) continue;
+    log.sets[i].weight = weight;
+    if (reps) log.sets[i].reps = reps;
   }
 }
 
@@ -882,7 +997,7 @@ function exerciseDef(id) {
 }
 
 function romScale() {
-  const height = Number(state.profile?.heightIn) || 69;
+  const height = Number(state.profile?.heightIn) || DEFAULT_HEIGHT_IN;
   return Math.min(1.08, Math.max(0.92, height / 69));
 }
 
@@ -1081,6 +1196,8 @@ function newBenchmarks(exercises, dayId) {
 
 function finishWorkout() {
   const session = state.current;
+  if (!session) return;
+  if (!Array.isArray(session.exercises)) session.exercises = [];
   const exercises = {};
   session.exercises.forEach((ex) => {
     exercises[ex.id] = ex.sets.map((s) => ({
@@ -1204,7 +1321,7 @@ function completeCurrentSet() {
   set.done = true;
   startTimer(exercise.rest, exercise.name);
   if (!lastSet) {
-    copyWeightForward(log, session.setIndex);
+    copySetForward(log, session.setIndex);
     session.setIndex += 1;
     saveState();
     render();
@@ -1266,9 +1383,9 @@ function profileCard() {
       <div class="stepper height-stepper">
         <button type="button" id="profileHeightDown">−</button>
         <div class="value height-value">
-          <input id="profileFeetInput" type="number" inputmode="numeric" min="4" max="7" value="${feet}" placeholder="5" />
+          <input id="profileFeetInput" type="number" inputmode="numeric" min="4" max="7" value="${feet}" placeholder="6" />
           <span>ft</span>
-          <input id="profileInchesInput" type="number" inputmode="numeric" min="0" max="11" value="${inches}" placeholder="9" />
+          <input id="profileInchesInput" type="number" inputmode="numeric" min="0" max="11" value="${inches}" placeholder="0" />
           <span>in</span>
         </div>
         <button type="button" id="profileHeightUp">+</button>
@@ -1279,8 +1396,9 @@ function profileCard() {
 
 function bindProfileCard() {
   const bump = (field, amount, min, max) => {
-    const current = Number(state.profile[field]) || (field === "weightLb" ? 150 : 68);
+    const current = Number(state.profile[field]) || (field === "weightLb" ? DEFAULT_WEIGHT_LB : DEFAULT_HEIGHT_IN);
     state.profile[field] = Math.min(max, Math.max(min, current + amount));
+    fillMissingCalories();
     saveState();
     render();
   };
@@ -1293,7 +1411,9 @@ function bindProfileCard() {
       const total = (feet || 0) * 12 + (inches || 0);
       if (total) state.profile.heightIn = Math.min(84, Math.max(48, Math.round(total)));
     }
+    fillMissingCalories();
     saveState();
+    render();
   };
   document.getElementById("profileWeightDown").onclick = () => bump("weightLb", -5, 80, 400);
   document.getElementById("profileWeightUp").onclick = () => bump("weightLb", 5, 80, 400);
@@ -1451,7 +1571,7 @@ function renderWorkout() {
   `;
   const bump = (field, amount, min) => {
     set[field] = Math.max(min, (Number(set[field]) || 0) + amount);
-    if (field === "weight") copyWeightForward(log, session.setIndex);
+    if (field === "weight" || field === "reps") copySetForward(log, session.setIndex);
     if (field === "hold" && timerKind === "hold") stopTimer();
     saveState();
     render();
@@ -1492,7 +1612,7 @@ function renderWorkout() {
   app.querySelectorAll("[data-set]").forEach((btn) => {
     btn.onclick = () => {
       const nextIndex = Number(btn.getAttribute("data-set"));
-      if (nextIndex > session.setIndex) copyWeightForward(log, session.setIndex);
+      if (nextIndex > session.setIndex) copySetForward(log, session.setIndex);
       session.setIndex = nextIndex;
       if (timerKind === "hold") stopTimer();
       saveState();
@@ -1528,10 +1648,8 @@ function renderHistory() {
   const dates = [...new Set(state.history.map((item) => item.date))].sort().reverse();
   app.innerHTML = `
     <button class="secondary" id="backHome" type="button">Back to workouts</button>
-    <h2 style="margin:16px 0 12px;">Progress</h2>
-    ${progressHtml()}
-    <h2 style="margin:20px 0 12px;">Past workouts</h2>
-    ${dates.map((date) => {
+    <h2 style="margin:16px 0 12px;">History by day</h2>
+    ${dates.length ? dates.map((date) => {
       const items = historyOnDate(date);
       const total = calorieTotal(items);
       return `
@@ -1540,9 +1658,9 @@ function renderHistory() {
           ${items.map((item) => `
             <div class="history-item">
               <strong>${DAYS[item.dayId]?.name || item.dayId}</strong>
-              <p class="small">${item.date}${item.note ? " · " + item.note : ""}</p>
               ${cardioSummary(item.cardio) ? `<p class="small">${cardioSummary(item.cardio)}</p>` : ""}
               ${item.calories ? `<p class="small">Estimated calories: ${item.calories.total}</p>` : ""}
+              ${item.note ? `<p class="small">${item.note}</p>` : ""}
               ${item.benchmarks && item.benchmarks.length ? `<p class="small">Benchmarks: ${item.benchmarks.join(", ")}</p>` : ""}
               ${Object.entries(item.exercises || {}).map(([id, sets]) => {
                 const found = Object.values(DAYS).flatMap((d) => d.exercises).find((ex) => ex.id === id);
@@ -1553,7 +1671,9 @@ function renderHistory() {
           `).join("")}
         </div>
       `;
-    }).join("")}
+    }).join("") : `<p class="small">No workouts saved yet.</p>`}
+    <h2 style="margin:20px 0 12px;">Progress</h2>
+    ${progressHtml()}
   `;
   document.getElementById("backHome").onclick = () => { view = { name: "home" }; render(); };
 }
@@ -1793,10 +1913,15 @@ window.addEventListener("focus", tickRest);
 
 restoreRest();
 
+if (navigator.storage && navigator.storage.persist) {
+  navigator.storage.persist().catch(() => {});
+}
+
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
     .then((reg) => reg.update())
     .catch(() => {});
 }
 
+fillMissingCalories();
 render();
