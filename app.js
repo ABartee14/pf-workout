@@ -247,6 +247,17 @@ const DAYS = {
         how: "Rest your forearms on the pads. Lift your knees toward your chest, then lower with control. No weight needed.",
         bodyweight: true,
       },
+      {
+        id: "plank",
+        name: "Plank",
+        machine: "Floor",
+        target: "3 holds of 30 seconds",
+        rest: 40,
+        sets: 3,
+        hold: 30,
+        timed: true,
+        how: "Forearms on the floor, body in a straight line. Keep your hips level and breathe. Stop if your lower back starts to sag.",
+      },
     ],
   },
   treadmill: {
@@ -418,6 +429,10 @@ saveState();
 let view = { name: "home" };
 let timerId = null;
 let restLeft = 0;
+let restEndsAt = 0;
+let restName = "";
+let timerKind = "rest";
+const REST_KEY = "pf-workout-rest";
 let swipeStartX = 0;
 let swipeStartY = 0;
 let swipeActive = false;
@@ -487,6 +502,15 @@ function readyToIncrease(exercise, sets) {
 }
 
 function coachMessage(exercise, prev) {
+  if (exercise.timed) {
+    const target = exercise.hold || 30;
+    if (!prev) return `First time. Hold a straight line for ${target} seconds. Stop if your form breaks.`;
+    const best = Math.max(...prev.map((set) => Number(set.hold) || 0));
+    if (prev.every((set) => (Number(set.hold) || 0) >= target)) {
+      return `Nice work. Last time you held ${best} seconds. Try ${best + 5} seconds today.`;
+    }
+    return `Hold ${target} seconds. Keep your hips level and breathe.`;
+  }
   if (!prev) {
     return exercise.bodyweight
       ? "First time on this machine. Use your body weight and find reps you can control."
@@ -509,7 +533,7 @@ function coachMessage(exercise, prev) {
 function lastSets(exerciseId) {
   for (let i = state.history.length - 1; i >= 0; i -= 1) {
     const sets = state.history[i].exercises?.[exerciseId];
-    if (sets && sets.some((s) => s.weight || s.reps)) return sets;
+    if (sets && sets.some((s) => s.weight || s.reps || s.hold)) return sets;
   }
   return null;
 }
@@ -555,21 +579,42 @@ function followingDayName(dayId) {
   return DAYS[nextId].name;
 }
 
+function startWeightFor(ex, prev) {
+  const lastWeight = Number(prev[0]?.weight) || Number((prev.find((set) => Number(set.weight) > 0) || {}).weight) || 0;
+  if (!lastWeight) return 0;
+  return lastWeight + (readyToIncrease(ex, prev) ? 5 : 0);
+}
+
 function makeSets(ex) {
   const prev = lastSets(ex.id) || [];
+  const startWeight = startWeightFor(ex, prev);
   return Array.from({ length: ex.sets }, (_, i) => {
-    if (ex.stretch) {
-      return { weight: 0, reps: 0, hold: ex.hold || 30, done: false };
+    if (ex.stretch || ex.timed) {
+      return { weight: 0, reps: 0, hold: Number(prev[i]?.hold) || ex.hold || 30, done: false };
     }
-    const lastWeight = Number(prev[i]?.weight) || 0;
-    const bump = readyToIncrease(ex, prev) ? 5 : 0;
     return {
-      weight: lastWeight ? lastWeight + bump : 0,
+      weight: startWeight,
       reps: Number(prev[i]?.reps) || 0,
       hold: 0,
       done: false,
     };
   });
+}
+
+function isLiftDay(dayId) {
+  return ["chest", "back", "legs"].includes(dayId);
+}
+
+function isAbsExercise(exercise) {
+  return DAYS.abs.exercises.some((item) => item.id === exercise?.id);
+}
+
+function canOfferAbs(session) {
+  return Boolean(session && ["chest", "back"].includes(session.dayId) && !session.withAbs);
+}
+
+function canOfferStretch(session) {
+  return Boolean(session && isLiftDay(session.dayId) && !session.withStretch);
 }
 
 function startWorkout(dayId, withAbs, withStretch) {
@@ -585,6 +630,7 @@ function startWorkout(dayId, withAbs, withStretch) {
       exercises.push({ id: ex.id, sets: makeSets(ex) });
     });
   }
+  const liftDay = isLiftDay(dayId);
   state.current = {
     dayId,
     withAbs: Boolean(withAbs),
@@ -593,11 +639,11 @@ function startWorkout(dayId, withAbs, withStretch) {
     index: 0,
     setIndex: 0,
     cardio: { ...emptyCardio(), type: "mix" },
-    cardioLogged: false,
+    cardioLogged: !liftDay,
     exercises,
   };
   saveState();
-  view = { name: "cardio" };
+  view = { name: liftDay ? "cardio" : "workout" };
   render();
 }
 
@@ -677,7 +723,7 @@ function goNextBySwipe() {
   if (!session) return;
   const log = session.exercises[session.index];
   if (session.index >= session.exercises.length - 1) {
-    if (machineDone(log)) openWrapUp();
+    if (machineDone(log)) finishOrAskAddons();
     return;
   }
   if (!machineDone(log)) {
@@ -703,6 +749,52 @@ function openWrapUp() {
   if (!state.current) return;
   stopTimer();
   finishWorkout();
+}
+
+function copyWeightForward(log, fromIndex) {
+  const weight = Number(log.sets[fromIndex]?.weight) || 0;
+  for (let i = fromIndex + 1; i < log.sets.length; i += 1) {
+    if (!log.sets[i].done) log.sets[i].weight = weight;
+  }
+}
+
+function addAddonToSession(kind) {
+  const session = state.current;
+  if (!session) return;
+  if (kind === "abs") session.withAbs = true;
+  if (kind === "stretch") session.withStretch = true;
+  syncCurrentPlan(session);
+  const plan = currentPlan();
+  const nextIndex = plan.findIndex((exercise, i) => {
+    if (machineDone(session.exercises[i])) return false;
+    return kind === "abs" ? isAbsExercise(exercise) : Boolean(exercise.stretch);
+  });
+  session.index = nextIndex === -1 ? Math.max(0, plan.length - 1) : nextIndex;
+  session.setIndex = firstOpenSet(session.exercises[session.index]);
+  saveState();
+  view = { name: "workout" };
+  render();
+}
+
+function finishOrAskAddons() {
+  const session = state.current;
+  if (!session) return;
+  const plan = currentPlan();
+  if (session.index < plan.length - 1) {
+    session.index += 1;
+    session.setIndex = firstOpenSet(session.exercises[session.index]);
+    saveState();
+    view = { name: "workout" };
+    render();
+    return;
+  }
+  if (canOfferAbs(session) || canOfferStretch(session)) {
+    saveState();
+    view = { name: "afterLift" };
+    render();
+    return;
+  }
+  openWrapUp();
 }
 
 function saveCardioAndContinue() {
@@ -763,6 +855,7 @@ const MOVE = {
   "calf-raise": { rom: 0.12, body: 0.7 },
   "ab-crunch": { rom: 0.25, body: 0.25 },
   "knee-raise": { rom: 0.4, body: 0.35 },
+  plank: { rom: 0.05, body: 0.45 },
 };
 
 function emptyCardio() {
@@ -866,7 +959,7 @@ function estimateCalories(session, cardio) {
   (session.exercises || []).forEach((log) => {
     const def = exerciseDef(log.id) || {};
     const doneSets = (log.sets || []).filter((set) => set.done);
-    if (def.stretch) {
+    if (def.stretch || def.timed) {
       doneSets.forEach((set) => {
         stretchSeconds += Number(set.hold) || def.hold || 30;
       });
@@ -976,26 +1069,102 @@ function showRestTime() {
   timerText.textContent = formatRest(Math.max(0, restLeft));
 }
 
-function startTimer(seconds, label) {
-  stopTimer();
+function saveRest() {
+  if (!restEndsAt) {
+    localStorage.removeItem(REST_KEY);
+    return;
+  }
+  localStorage.setItem(REST_KEY, JSON.stringify({ endsAt: restEndsAt, label: restName, kind: timerKind }));
+}
+
+function showTimerChrome() {
+  timerLabel.textContent = timerKind === "hold"
+    ? (restName ? `Hold · ${restName}` : "Hold")
+    : (restName ? `Rest · ${restName}` : "Rest");
+  timerSkip.textContent = timerKind === "hold" ? "Stop" : "Skip rest";
+  timerPlus.textContent = timerKind === "hold" ? "+5 sec" : "+15 sec";
+}
+
+function tickRest() {
+  if (!restEndsAt) return;
+  restLeft = Math.ceil((restEndsAt - Date.now()) / 1000);
+  if (restLeft <= 0) {
+    if (timerKind === "hold") completeHoldTimer();
+    else stopTimer();
+    return;
+  }
+  timerBar.classList.remove("hidden");
+  showTimerChrome();
+  showRestTime();
+}
+
+function startTimer(seconds, label, kind = "rest") {
+  if (timerId) clearInterval(timerId);
+  restEndsAt = Date.now() + Math.max(0, seconds) * 1000;
+  restName = label || "";
+  timerKind = kind;
   restLeft = seconds;
   timerBar.classList.remove("hidden");
-  timerLabel.textContent = label ? `Rest · ${label}` : "Rest";
+  showTimerChrome();
   showRestTime();
-  timerId = setInterval(() => {
-    restLeft -= 1;
-    if (restLeft <= 0) {
-      stopTimer();
-      return;
-    }
-    showRestTime();
-  }, 1000);
+  saveRest();
+  timerId = setInterval(tickRest, 250);
 }
 
 function stopTimer() {
   if (timerId) clearInterval(timerId);
   timerId = null;
+  restEndsAt = 0;
+  restLeft = 0;
+  restName = "";
+  timerKind = "rest";
+  saveRest();
   timerBar.classList.add("hidden");
+  timerSkip.textContent = "Skip rest";
+  timerPlus.textContent = "+15 sec";
+}
+
+function restoreRest() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(REST_KEY) || "null");
+    if (!saved || !saved.endsAt) return;
+    restEndsAt = Number(saved.endsAt) || 0;
+    restName = saved.label || "";
+    timerKind = saved.kind === "hold" ? "hold" : "rest";
+    if (restEndsAt <= Date.now()) {
+      if (timerKind === "hold") completeHoldTimer();
+      else stopTimer();
+      return;
+    }
+    tickRest();
+    timerId = setInterval(tickRest, 250);
+  } catch (err) {}
+}
+
+function completeCurrentSet() {
+  const session = state.current;
+  if (!session) return;
+  const plan = currentPlan();
+  const exercise = plan[session.index];
+  const log = session.exercises[session.index];
+  const set = log?.sets?.[session.setIndex];
+  if (!exercise || !log || !set || set.done) return;
+  const lastSet = session.setIndex === log.sets.length - 1;
+  set.done = true;
+  startTimer(exercise.rest, exercise.name);
+  if (!lastSet) {
+    copyWeightForward(log, session.setIndex);
+    session.setIndex += 1;
+    saveState();
+    render();
+    return;
+  }
+  finishOrAskAddons();
+}
+
+function completeHoldTimer() {
+  stopTimer();
+  completeCurrentSet();
 }
 
 function progressHtml() {
@@ -1003,16 +1172,22 @@ function progressHtml() {
   const rows = exercises.map((exercise) => {
     const sessions = state.history
       .map((item) => ({ date: item.date, sets: item.exercises?.[exercise.id] }))
-      .filter((item) => item.sets && item.sets.some((set) => set.weight || set.reps));
+      .filter((item) => item.sets && item.sets.some((set) => set.weight || set.reps || set.hold));
     if (!sessions.length) return "";
     const last = sessions[sessions.length - 1];
     const best = Math.max(...sessions.flatMap((item) => item.sets.map((set) => Number(set.weight) || 0)));
     const lastBest = Math.max(...last.sets.map((set) => Number(set.weight) || 0));
+    const bestHold = Math.max(...sessions.flatMap((item) => item.sets.map((set) => Number(set.hold) || 0)));
+    const progressLine = exercise.timed || exercise.stretch
+      ? `Best hold: ${bestHold} seconds`
+      : exercise.bodyweight
+        ? `Best set: ${Math.max(...last.sets.map((set) => Number(set.reps) || 0))} reps`
+        : `Best weight: ${best} lb · Last top set: ${lastBest} lb`;
     return `
       <div class="history-item">
         <strong>${exercise.name}</strong>
         <p class="small">Last: ${formatSets(last.sets, exercise)} on ${last.date}</p>
-        <p class="small">${exercise.bodyweight ? `Best set: ${Math.max(...last.sets.map((set) => Number(set.reps) || 0))} reps` : `Best weight: ${best} lb · Last top set: ${lastBest} lb`}</p>
+        <p class="small">${progressLine}</p>
       </div>
     `;
   }).filter(Boolean);
@@ -1101,7 +1276,8 @@ function renderHome() {
   if (resume) resume.onclick = () => {
     const session = state.current;
     const startedLifts = (session?.exercises || []).some((ex) => (ex.sets || []).some((set) => set.done));
-    view = { name: session && (session.dayId === "treadmill" || (!session.cardioLogged && !startedLifts)) ? "cardio" : "workout" };
+    const stillOnTreadmill = session && (session.dayId === "treadmill" || (isLiftDay(session.dayId) && !session.cardioLogged && !startedLifts));
+    view = { name: stillOnTreadmill ? "cardio" : "workout" };
     render();
   };
   app.querySelectorAll("[data-start]").forEach((btn) => {
@@ -1144,14 +1320,16 @@ function renderWorkout() {
   const set = log.sets[session.setIndex];
   const lastSet = session.setIndex === log.sets.length - 1;
   const stretch = Boolean(exercise.stretch);
+  const timed = Boolean(exercise.timed);
+  const holdMode = stretch || timed;
   app.innerHTML = `
-    <p class="small">${DAYS[session.dayId].name} · ${stretch ? "Stretch" : "Machine"} ${session.index + 1} of ${plan.length}</p>
+    <p class="small">${DAYS[session.dayId].name} · ${stretch ? "Stretch" : timed ? "Hold" : "Machine"} ${session.index + 1} of ${plan.length}</p>
     <div class="progress"><div style="width:${((session.index + 1) / plan.length) * 100}%"></div></div>
     <div class="exercise">
       ${log.later ? `<p class="later-note">You skipped this earlier. Do it now.</p>` : ""}
       <h2>${exercise.name}</h2>
       <p class="meta">${exercise.machine} · ${exercise.target}</p>
-      <p class="rest-hint">${stretch ? "Move slow. Do not force the stretch." : `Rest ${exercise.rest} seconds after each set.`}</p>
+      <p class="rest-hint">${stretch ? "Move slow. Do not force the stretch." : timed ? "Start the timer, then hold until it ends." : `Rest ${exercise.rest} seconds after each set.`}</p>
       ${exercise.photo ? `<img class="machine-photo" src="${exercise.photo}" alt="${exercise.machine} machine" />` : ""}
       <p class="hint">${exercise.how}</p>
       ${exercise.video ? `<a class="video-link" href="${exercise.video}" target="_blank" rel="noopener">Watch this machine in the Planet Fitness video</a>` : ""}
@@ -1159,15 +1337,16 @@ function renderWorkout() {
       ${prev && !stretch ? `<p class="small">Last time: ${formatSets(prev, exercise)}</p>` : ""}
       <div class="set-pills">
         ${log.sets.map((item, i) => `
-          <button class="pill ${i === session.setIndex ? "active" : ""} ${item.done ? "done" : ""}" data-set="${i}" type="button">${stretch ? (log.sets.length > 1 ? `Side ${i + 1}` : "Hold") : `Set ${i + 1}`}</button>
+          <button class="pill ${i === session.setIndex ? "active" : ""} ${item.done ? "done" : ""}" data-set="${i}" type="button">${stretch ? (log.sets.length > 1 ? `Side ${i + 1}` : "Hold") : timed ? `Hold ${i + 1}` : `Set ${i + 1}`}</button>
         `).join("")}
       </div>
-      ${stretch ? `
+      ${holdMode ? `
       <div class="stepper">
         <button type="button" id="holdDown">−</button>
         <div class="value"><strong>${set.hold || exercise.hold || 30}</strong><span>seconds</span></div>
         <button type="button" id="holdUp">+</button>
       </div>
+      ${timed ? `<button class="primary" id="startHoldBtn" type="button">Start timer</button>` : ""}
       ` : `
       ${exercise.bodyweight ? "" : `
       <div class="stepper">
@@ -1186,21 +1365,27 @@ function renderWorkout() {
         <button class="secondary" id="copyPrevBtn" type="button">Copy previous set</button>
       </div>
       `}
-      <button class="primary" id="doneSetBtn" type="button" style="margin-top:12px;">${lastSet ? (session.index === plan.length - 1 ? "Finish workout" : stretch ? "Done, next stretch" : "Done, next machine") : stretch ? "Hold done" : "Set done"}</button>
-      <p class="swipe-hint">${session.index < plan.length - 1 ? (stretch ? "Swipe left to go to the next stretch." : "Swipe left if this machine is busy. It comes back at the end.") : "This is the last one."}</p>
+      <button class="${timed ? "secondary" : "primary"}" id="doneSetBtn" type="button" style="margin-top:12px;">${lastSet ? (session.index === plan.length - 1 ? ((canOfferAbs(session) || canOfferStretch(session)) ? (holdMode ? "Hold done" : "Set done") : "Finish workout") : stretch ? "Done, next stretch" : timed ? "Done, next" : "Done, next machine") : holdMode ? "Hold done" : "Set done"}</button>
+      <p class="swipe-hint">${session.index < plan.length - 1 ? (stretch ? "Swipe left to go to the next stretch." : timed ? "Swipe left if you want to come back to this later." : "Swipe left if this machine is busy. It comes back at the end.") : ((canOfferAbs(session) || canOfferStretch(session)) ? "After this, you can add abs or a stretch." : "This is the last one.")}</p>
       <button class="secondary" id="prevBtn" type="button">Back</button>
       <button class="secondary" id="homeBtn" type="button">Back to home</button>
     </div>
   `;
   const bump = (field, amount, min) => {
     set[field] = Math.max(min, (Number(set[field]) || 0) + amount);
+    if (field === "weight") copyWeightForward(log, session.setIndex);
+    if (field === "hold" && timerKind === "hold") stopTimer();
     saveState();
     render();
   };
-  if (stretch) {
+  if (holdMode) {
     if (!set.hold) set.hold = exercise.hold || 30;
     document.getElementById("holdDown").onclick = () => bump("hold", -5, 10);
     document.getElementById("holdUp").onclick = () => bump("hold", 5, 10);
+    const startHoldBtn = document.getElementById("startHoldBtn");
+    if (startHoldBtn) {
+      startHoldBtn.onclick = () => startTimer(set.hold || exercise.hold || 30, exercise.name, "hold");
+    }
   } else {
     if (!exercise.bodyweight) {
       document.getElementById("weightDown").onclick = () => bump("weight", -5, 0);
@@ -1228,16 +1413,20 @@ function renderWorkout() {
   }
   app.querySelectorAll("[data-set]").forEach((btn) => {
     btn.onclick = () => {
-      session.setIndex = Number(btn.getAttribute("data-set"));
+      const nextIndex = Number(btn.getAttribute("data-set"));
+      if (nextIndex > session.setIndex) copyWeightForward(log, session.setIndex);
+      session.setIndex = nextIndex;
+      if (timerKind === "hold") stopTimer();
       saveState();
       render();
     };
   });
   document.getElementById("prevBtn").onclick = () => {
+    if (timerKind === "hold") stopTimer();
     if (session.setIndex > 0) {
       session.setIndex -= 1;
     } else if (session.index === 0) {
-      view = { name: "cardio" };
+      view = { name: isLiftDay(session.dayId) ? "cardio" : "home" };
     } else {
       session.index -= 1;
       session.setIndex = session.exercises[session.index].sets.length - 1;
@@ -1246,26 +1435,14 @@ function renderWorkout() {
     render();
   };
   document.getElementById("homeBtn").onclick = () => {
+    if (timerKind === "hold") stopTimer();
     saveState();
     view = { name: "home" };
     render();
   };
   document.getElementById("doneSetBtn").onclick = () => {
-    set.done = true;
-    startTimer(exercise.rest, exercise.name);
-    if (!lastSet) {
-      session.setIndex += 1;
-      saveState();
-      render();
-      return;
-    }
-    if (session.index === plan.length - 1) openWrapUp();
-    else {
-      session.index += 1;
-      session.setIndex = 0;
-      saveState();
-      render();
-    }
+    if (timerKind === "hold") stopTimer();
+    completeCurrentSet();
   };
 }
 
@@ -1383,6 +1560,36 @@ function renderWrapUp() {
   };
 }
 
+function renderAfterLift() {
+  const session = state.current;
+  if (!session) {
+    view = { name: "home" };
+    renderHome();
+    return;
+  }
+  const offerAbs = canOfferAbs(session);
+  const offerStretch = canOfferStretch(session);
+  if (!offerAbs && !offerStretch) {
+    openWrapUp();
+    return;
+  }
+  app.innerHTML = `
+    <div class="card">
+      <p class="next-label">After the lifts</p>
+      <h2>Want to add something?</h2>
+      <p class="small">${offerAbs ? "You can do abs, a stretch, or finish here." : "You can stretch, or finish here."}</p>
+    </div>
+    ${offerAbs ? `<button class="primary" id="addAbsBtn" type="button">Do Abs Finisher</button>` : ""}
+    ${offerStretch ? `<button class="${offerAbs ? "secondary" : "primary"}" id="addStretchBtn" type="button">Do Stretch</button>` : ""}
+    <button class="secondary" id="finishNowBtn" type="button">Finish workout</button>
+  `;
+  const absBtn = document.getElementById("addAbsBtn");
+  const stretchBtn = document.getElementById("addStretchBtn");
+  if (absBtn) absBtn.onclick = () => addAddonToSession("abs");
+  if (stretchBtn) stretchBtn.onclick = () => addAddonToSession("stretch");
+  document.getElementById("finishNowBtn").onclick = () => openWrapUp();
+}
+
 function renderDone() {
   const day = DAYS[view.dayId];
   const next = DAYS[nextDayId()];
@@ -1424,6 +1631,7 @@ function render() {
   if (view.name === "history") renderHistory();
   else if (view.name === "workout") renderWorkout();
   else if (view.name === "cardio" || view.name === "wrapup") renderWrapUp();
+  else if (view.name === "afterLift") renderAfterLift();
   else if (view.name === "done") renderDone();
   else renderHome();
 }
@@ -1482,10 +1690,19 @@ app.addEventListener("click", (event) => {
 }, true);
 timerSkip.onclick = stopTimer;
 timerPlus.onclick = () => {
-  if (!timerId) return;
-  restLeft += 15;
-  showRestTime();
+  if (!restEndsAt) return;
+  restEndsAt += timerKind === "hold" ? 5000 : 15000;
+  saveRest();
+  tickRest();
 };
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") tickRest();
+});
+window.addEventListener("pageshow", tickRest);
+window.addEventListener("focus", tickRest);
+
+restoreRest();
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
