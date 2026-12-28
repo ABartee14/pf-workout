@@ -342,6 +342,14 @@ body.workout-done .top {
 .calorie-box p {
   margin: 4px 0;
 }
+.today-card strong {
+  display: block;
+  font-size: 28px;
+  margin: 4px 0 8px;
+}
+.history-day {
+  margin-bottom: 8px;
+}
 .video-link {
   display: inline-block;
   margin-top: 10px;

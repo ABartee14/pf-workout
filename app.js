@@ -590,6 +590,29 @@ function localDateStamp(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
+function historyOnDate(date) {
+  return state.history.filter((item) => item.date === date);
+}
+
+function calorieTotal(items) {
+  return items.reduce((sum, item) => sum + (Number(item.calories?.total) || 0), 0);
+}
+
+function todayHistory() {
+  return historyOnDate(localDateStamp());
+}
+
+function todayCard() {
+  const total = calorieTotal(todayHistory());
+  return `
+    <div class="card today-card">
+      <p class="next-label">Today</p>
+      <strong>${total} calories</strong>
+      <p class="small">All workouts and runs today, added up.</p>
+    </div>
+  `;
+}
+
 function profileReady() {
   return Boolean(state.profile?.weightLb && state.profile?.heightIn);
 }
@@ -1083,7 +1106,7 @@ function finishWorkout() {
   state.current = null;
   saveState();
   stopTimer();
-  view = { name: "done", dayId, calories, benchmarks, cardio };
+  view = { name: "done", dayId, calories, benchmarks, cardio, todayCalories: calorieTotal(todayHistory()) };
   render();
 }
 
@@ -1288,6 +1311,7 @@ function renderHome() {
   const last = state.history[state.history.length - 1];
   app.innerHTML = `
     ${state.current ? `<button class="primary" id="resumeBtn" type="button">Continue today’s workout</button>` : ""}
+    ${todayCard()}
     <div class="next-block">
       <p class="next-label">Next workout</p>
       <button class="day next-day" data-start="${next.id}" type="button">
@@ -1501,26 +1525,35 @@ function renderWorkout() {
 }
 
 function renderHistory() {
-  const items = [...state.history].reverse();
+  const dates = [...new Set(state.history.map((item) => item.date))].sort().reverse();
   app.innerHTML = `
     <button class="secondary" id="backHome" type="button">Back to workouts</button>
     <h2 style="margin:16px 0 12px;">Progress</h2>
     ${progressHtml()}
     <h2 style="margin:20px 0 12px;">Past workouts</h2>
-    ${items.map((item) => `
-      <div class="history-item">
-        <strong>${DAYS[item.dayId]?.name || item.dayId}</strong>
-        <p class="small">${item.date}${item.note ? " · " + item.note : ""}</p>
-        ${cardioSummary(item.cardio) ? `<p class="small">${cardioSummary(item.cardio)}</p>` : ""}
-        ${item.calories ? `<p class="small">Estimated calories: ${item.calories.total}</p>` : ""}
-        ${item.benchmarks && item.benchmarks.length ? `<p class="small">Benchmarks: ${item.benchmarks.join(", ")}</p>` : ""}
-        ${Object.entries(item.exercises || {}).map(([id, sets]) => {
-          const found = Object.values(DAYS).flatMap((d) => d.exercises).find((ex) => ex.id === id);
-          const name = found?.name || id;
-          return `<p class="small">${name}: ${formatSets(sets, found)}</p>`;
-        }).join("")}
-      </div>
-    `).join("")}
+    ${dates.map((date) => {
+      const items = historyOnDate(date);
+      const total = calorieTotal(items);
+      return `
+        <div class="history-day">
+          <p class="next-label">${date}${total ? ` · ${total} calories` : ""}</p>
+          ${items.map((item) => `
+            <div class="history-item">
+              <strong>${DAYS[item.dayId]?.name || item.dayId}</strong>
+              <p class="small">${item.date}${item.note ? " · " + item.note : ""}</p>
+              ${cardioSummary(item.cardio) ? `<p class="small">${cardioSummary(item.cardio)}</p>` : ""}
+              ${item.calories ? `<p class="small">Estimated calories: ${item.calories.total}</p>` : ""}
+              ${item.benchmarks && item.benchmarks.length ? `<p class="small">Benchmarks: ${item.benchmarks.join(", ")}</p>` : ""}
+              ${Object.entries(item.exercises || {}).map(([id, sets]) => {
+                const found = Object.values(DAYS).flatMap((d) => d.exercises).find((ex) => ex.id === id);
+                const name = found?.name || id;
+                return `<p class="small">${name}: ${formatSets(sets, found)}</p>`;
+              }).join("")}
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }).join("")}
   `;
   document.getElementById("backHome").onclick = () => { view = { name: "home" }; render(); };
 }
@@ -1648,6 +1681,7 @@ function renderDone() {
   const day = DAYS[view.dayId];
   const next = DAYS[nextDayId()];
   const calories = view.calories;
+  const todayCalories = Number(view.todayCalories) || 0;
   const benchmarks = view.benchmarks || [];
   const cardio = view.cardio || {};
   app.innerHTML = `
@@ -1663,10 +1697,11 @@ function renderDone() {
       ` : ""}
       ${calories ? `
         <div class="calorie-box">
-          <strong>${calories.total} calories</strong>
+          <strong>${calories.total} calories this time</strong>
           ${calories.liftCals ? `<p>Workout: ${calories.liftCals}</p>` : ""}
           <p>${cardioTotals(cardio).minutes ? `${cardio.type === "mix" ? "Mix" : cardio.type === "run" ? "Run" : "Walk"}: ${calories.cardioCals}` : "Cardio: 0"}</p>
-          <p class="small">Estimate from your sets, weight, reps, body size, and cardio.</p>
+          <p>Today: ${todayCalories} calories</p>
+          <p class="small">Today’s total stays until midnight. Another workout or run later will add to it.</p>
         </div>
       ` : `<p>Add your weight and height on the home screen to estimate calories next time.</p>`}
       <p>Next time: ${next.name}</p>
