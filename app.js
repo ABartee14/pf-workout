@@ -1,4 +1,5 @@
 const STORAGE_KEY = "pf-workout-v1";
+const PROFILE_KEY = "pf-workout-profile";
 
 const VIDEOS = {
   chest: "https://www.youtube.com/watch?v=BHv2avx2yOw",
@@ -452,16 +453,34 @@ function rememberLegsYesterday(saved) {
   return saved;
 }
 
+function readSavedProfile() {
+  try {
+    return normalizeProfile(JSON.parse(localStorage.getItem(PROFILE_KEY) || "null"));
+  } catch (err) {
+    return normalizeProfile();
+  }
+}
+
+function chooseProfile(primary, backup) {
+  const first = normalizeProfile(primary);
+  const second = normalizeProfile(backup);
+  return {
+    weightLb: first.weightLb || second.weightLb || 0,
+    heightIn: first.heightIn || second.heightIn || 0,
+  };
+}
+
 function loadState() {
+  const backup = readSavedProfile();
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
     if (saved && Array.isArray(saved.history)) {
       saved.current = normalizeSession(saved.current);
-      saved.profile = normalizeProfile(saved.profile);
+      saved.profile = chooseProfile(saved.profile, backup);
       return rememberLegsYesterday(saved);
     }
   } catch (err) {}
-  return rememberLegsYesterday({ history: SEED_HISTORY.slice(), current: null, profile: normalizeProfile() });
+  return rememberLegsYesterday({ history: SEED_HISTORY.slice(), current: null, profile: backup });
 }
 
 function normalizeProfile(profile) {
@@ -469,6 +488,14 @@ function normalizeProfile(profile) {
     weightLb: Number(profile?.weightLb) || 0,
     heightIn: Number(profile?.heightIn) || 0,
   };
+}
+
+function saveProfile() {
+  const profile = normalizeProfile(state.profile);
+  state.profile = profile;
+  if (profile.weightLb || profile.heightIn) {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  }
 }
 
 function normalizeSession(session) {
@@ -486,6 +513,7 @@ function normalizeSession(session) {
 }
 
 function saveState() {
+  saveProfile();
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
@@ -1198,18 +1226,28 @@ function progressHtml() {
 function profileCard() {
   const weight = Number(state.profile.weightLb) || 0;
   const height = Number(state.profile.heightIn) || 0;
+  const feet = height ? Math.floor(height / 12) : "";
+  const inches = height ? height % 12 : "";
   return `
     <div class="card">
       <strong>Your stats</strong>
-      <p class="small">Weight and height help estimate calories from your sets, reps, and cardio.</p>
+      <p class="small">Set these once. They stay until you change them.</p>
       <div class="stepper">
         <button type="button" id="profileWeightDown">−</button>
-        <div class="value"><strong>${weight || "—"}</strong><span>pounds</span></div>
+        <div class="value">
+          <input id="profileWeightInput" type="number" inputmode="numeric" min="80" max="400" value="${weight || ""}" placeholder="200" />
+          <span>pounds</span>
+        </div>
         <button type="button" id="profileWeightUp">+</button>
       </div>
-      <div class="stepper">
+      <div class="stepper height-stepper">
         <button type="button" id="profileHeightDown">−</button>
-        <div class="value"><strong>${height ? heightLabel(height) : "—"}</strong><span>height</span></div>
+        <div class="value height-value">
+          <input id="profileFeetInput" type="number" inputmode="numeric" min="4" max="7" value="${feet}" placeholder="5" />
+          <span>ft</span>
+          <input id="profileInchesInput" type="number" inputmode="numeric" min="0" max="11" value="${inches}" placeholder="9" />
+          <span>in</span>
+        </div>
         <button type="button" id="profileHeightUp">+</button>
       </div>
     </div>
@@ -1223,10 +1261,26 @@ function bindProfileCard() {
     saveState();
     render();
   };
+  const saveTypedProfile = () => {
+    const weight = Number(document.getElementById("profileWeightInput").value);
+    const feet = Number(document.getElementById("profileFeetInput").value);
+    const inches = Number(document.getElementById("profileInchesInput").value);
+    if (weight) state.profile.weightLb = Math.min(400, Math.max(80, Math.round(weight)));
+    if (feet || inches) {
+      const total = (feet || 0) * 12 + (inches || 0);
+      if (total) state.profile.heightIn = Math.min(84, Math.max(48, Math.round(total)));
+    }
+    saveState();
+  };
   document.getElementById("profileWeightDown").onclick = () => bump("weightLb", -5, 80, 400);
   document.getElementById("profileWeightUp").onclick = () => bump("weightLb", 5, 80, 400);
   document.getElementById("profileHeightDown").onclick = () => bump("heightIn", -1, 48, 84);
   document.getElementById("profileHeightUp").onclick = () => bump("heightIn", 1, 48, 84);
+  ["profileWeightInput", "profileFeetInput", "profileInchesInput"].forEach((id) => {
+    const input = document.getElementById(id);
+    input.onchange = saveTypedProfile;
+    input.onblur = saveTypedProfile;
+  });
 }
 
 function renderHome() {

@@ -225,6 +225,26 @@ button {
   color: var(--muted);
   font-size: 14px;
 }
+.stepper .value input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 32px;
+  font-weight: 700;
+  text-align: center;
+  padding: 0;
+}
+.height-value {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+}
+.height-value input {
+  width: 48px;
+}
 .quick-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
