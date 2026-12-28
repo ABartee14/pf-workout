@@ -1932,6 +1932,10 @@ function renderDone() {
 }
 
 function render() {
+  const before = (state.history || []).length;
+  state = rememberTodaysWorkout(state);
+  if ((state.history || []).length !== before) saveState();
+  fillMissingCalories();
   document.body.classList.toggle("workout-done", view.name === "done");
   historyBtn.textContent = view.name === "history" || view.name === "today" ? "Home" : "History";
   if (view.name === "history") renderHistory();
