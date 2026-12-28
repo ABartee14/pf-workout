@@ -676,37 +676,97 @@ function weightKg() {
   return (Number(state.profile?.weightLb) || 0) / 2.20462;
 }
 
-function cardioMet(type, minutes, miles) {
-  const hours = (Number(minutes) || 0) / 60;
-  const mph = hours > 0 && Number(miles) > 0 ? Number(miles) / hours : 0;
-  if (type === "run") {
-    if (mph >= 8) return 11.8;
-    if (mph >= 7) return 11.0;
-    if (mph >= 6) return 9.8;
-    if (mph >= 5) return 8.3;
-    return 7.0;
-  }
-  if (mph >= 4) return 5.0;
-  if (mph >= 3.5) return 4.3;
-  if (mph >= 2.5) return 3.5;
-  return 2.8;
+function exerciseDef(id) {
+  return Object.values(DAYS).flatMap((day) => day.exercises).find((exercise) => exercise.id === id);
+}
+
+function romScale() {
+  const height = Number(state.profile?.heightIn) || 69;
+  return Math.min(1.08, Math.max(0.92, height / 69));
+}
+
+const MOVE = {
+  "chest-press": { rom: 0.45, body: 0.12 },
+  "incline-press": { rom: 0.42, body: 0.12 },
+  "pec-deck": { rom: 0.5, body: 0.1 },
+  "bicep-curl": { rom: 0.35, body: 0.08 },
+  "cable-curl": { rom: 0.35, body: 0.08 },
+  "lat-pulldown": { rom: 0.55, body: 0.12 },
+  "tricep-press": { rom: 0.4, body: 0.08 },
+  "seated-row": { rom: 0.45, body: 0.12 },
+  "rope-pushdown": { rom: 0.4, body: 0.08 },
+  "back-extension": { rom: 0.3, body: 0.45 },
+  "leg-press": { rom: 0.4, body: 0.35 },
+  "shoulder-press": { rom: 0.45, body: 0.12 },
+  "leg-extension": { rom: 0.4, body: 0.12 },
+  "lateral-raise": { rom: 0.4, body: 0.08 },
+  "leg-curl": { rom: 0.35, body: 0.12 },
+  "rear-delt": { rom: 0.45, body: 0.1 },
+  "calf-raise": { rom: 0.12, body: 0.7 },
+  "ab-crunch": { rom: 0.25, body: 0.25 },
+  "knee-raise": { rom: 0.4, body: 0.35 },
+};
+
+function cardioKcal(type, minutes, miles, kg) {
+  if (!minutes || !kg) return 0;
+  const hours = minutes / 60;
+  const mph = miles > 0 ? miles / hours : (type === "run" ? 6 : 3);
+  const metersPerMin = mph * 26.8224;
+  const vo2 = type === "run"
+    ? (0.2 * metersPerMin + 3.5)
+    : (0.1 * metersPerMin + 3.5);
+  const netVo2 = Math.max(0, vo2 - 3.5);
+  return Math.round((netVo2 * kg / 1000) * 5 * minutes);
 }
 
 function estimateCalories(session, cardio) {
   const kg = weightKg();
-  if (!kg) return null;
+  const bodyLb = Number(state.profile?.weightLb) || 0;
+  if (!kg || !bodyLb) return null;
+  const scale = romScale();
+  let volume = 0;
+  let workSeconds = 0;
+  let restSeconds = 0;
+  let stretchSeconds = 0;
+  (session.exercises || []).forEach((log) => {
+    const def = exerciseDef(log.id) || {};
+    const doneSets = (log.sets || []).filter((set) => set.done);
+    if (def.stretch) {
+      doneSets.forEach((set) => {
+        stretchSeconds += Number(set.hold) || def.hold || 30;
+      });
+      return;
+    }
+    const move = MOVE[log.id] || { rom: 0.4, body: 0.12 };
+    doneSets.forEach((set, index) => {
+      const reps = Number(set.reps) || 0;
+      if (!reps) return;
+      const machineLb = def.bodyweight ? 0 : (Number(set.weight) || 0);
+      volume += reps * (machineLb + bodyLb * move.body) * move.rom * scale;
+      workSeconds += reps * 4;
+      if (index < doneSets.length - 1) restSeconds += Number(def.rest) || 60;
+    });
+  });
+  const expectedSeconds = Math.max(8 * 60, workSeconds + restSeconds + stretchSeconds);
   const started = Date.parse(session.startedAt);
   const cardioMinutes = Number(cardio?.minutes) || 0;
-  let liftMinutes = 30;
+  let sessionSeconds = expectedSeconds;
   if (started) {
-    liftMinutes = Math.max(8, Math.round((Date.now() - started) / 60000) - cardioMinutes);
+    const elapsed = Math.max(0, Math.round((Date.now() - started) / 1000) - cardioMinutes * 60);
+    sessionSeconds = Math.min(Math.max(elapsed, expectedSeconds), Math.round(expectedSeconds * 1.35));
   }
-  const liftMet = session.dayId === "stretch" ? 2.5 : 5;
-  const liftCals = Math.round(liftMet * kg * (liftMinutes / 60));
-  const cardioCals = cardioMinutes
-    ? Math.round(cardioMet(cardio.type, cardioMinutes, cardio.miles) * kg * (cardioMinutes / 60))
-    : 0;
-  return { liftMinutes, liftCals, cardioCals, total: liftCals + cardioCals };
+  const liftMinutes = sessionSeconds / 60;
+  const base = bodyLb * 0.022 * liftMinutes;
+  const effort = volume * 0.028;
+  const stretchKcal = bodyLb * 0.018 * (stretchSeconds / 60);
+  const liftCals = Math.round(base + effort + stretchKcal);
+  const cardioCals = cardioKcal(cardio?.type, cardioMinutes, Number(cardio?.miles) || 0, kg);
+  return {
+    liftMinutes: Math.round(liftMinutes),
+    liftCals,
+    cardioCals,
+    total: liftCals + cardioCals,
+  };
 }
 
 function bestWeight(sets) {
@@ -830,7 +890,7 @@ function profileCard() {
   return `
     <div class="card">
       <strong>Your stats</strong>
-      <p class="small">Weight and height are used to estimate calories. Goal: get stronger, not bigger like a bodybuilder.</p>
+      <p class="small">Weight and height help estimate calories from your sets, reps, and cardio.</p>
       <div class="stepper">
         <button type="button" id="profileWeightDown">−</button>
         <div class="value"><strong>${weight || "—"}</strong><span>pounds</span></div>
@@ -1150,7 +1210,7 @@ function renderDone() {
           <strong>${calories.total} calories</strong>
           <p>Workout: ${calories.liftCals}</p>
           <p>${cardio.minutes ? `${cardio.type === "run" ? "Run" : "Walk"}: ${calories.cardioCals}` : "Cardio: 0"}</p>
-          <p class="small">This is an estimate from your weight, time, and distance.</p>
+          <p class="small">Estimate from your sets, weight, reps, body size, and cardio.</p>
         </div>
       ` : `<p>Add your weight and height on the home screen to estimate calories next time.</p>`}
       <p>Next time: ${next.name}</p>
