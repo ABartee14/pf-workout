@@ -384,6 +384,38 @@ const BENCHMARKS = {
 
 const WORKOUT_MARKS = [1, 5, 10, 25, 50];
 
+const TODAYS_WORKOUT = {
+  date: "2026-12-28",
+  dayId: "chest",
+  withAbs: true,
+  withStretch: false,
+  cardio: {
+    type: "mix",
+    minutes: 40,
+    miles: 3,
+    walkMinutes: 20,
+    walkMiles: 1.305084745762712,
+    runMinutes: 20,
+    runMiles: 1.694915254237288,
+  },
+  benchmarks: [
+    "Chest Press: 50 lb",
+    "Chest Press: 75 lb",
+    "Incline Press: 40 lb",
+    "Incline Press: 60 lb",
+  ],
+  exercises: {
+    "chest-press": [{ weight: 60, reps: 13, hold: 0 }, { weight: 80, reps: 10, hold: 0 }, { weight: 90, reps: 9, hold: 0 }],
+    "bicep-curl": [{ weight: 60, reps: 10, hold: 0 }, { weight: 60, reps: 9, hold: 0 }, { weight: 60, reps: 8, hold: 0 }],
+    "incline-press": [{ weight: 60, reps: 10, hold: 0 }, { weight: 60, reps: 9, hold: 0 }, { weight: 60, reps: 6, hold: 0 }],
+    "cable-curl": [{ weight: 60, reps: 10, hold: 0 }, { weight: 60, reps: 10, hold: 0 }, { weight: 60, reps: 10, hold: 0 }],
+    "pec-deck": [{ weight: 120, reps: 10, hold: 0 }, { weight: 120, reps: 10, hold: 0 }, { weight: 120, reps: 9, hold: 0 }],
+    "ab-crunch": [{ weight: 60, reps: 15, hold: 0 }, { weight: 60, reps: 15, hold: 0 }, { weight: 60, reps: 15, hold: 0 }],
+    "knee-raise": [{ weight: 0, reps: 15, hold: 0 }, { weight: 0, reps: 15, hold: 0 }, { weight: 0, reps: 15, hold: 0 }],
+    plank: [{ weight: 0, reps: 0, hold: 30 }, { weight: 0, reps: 0, hold: 30 }, { weight: 0, reps: 0, hold: 30 }],
+  },
+};
+
 const SEED_HISTORY = [
   {
     date: "2026-09-10",
@@ -429,7 +461,7 @@ const timerSkip = document.getElementById("timerSkip");
 const timerPlus = document.getElementById("timerPlus");
 const timerLabel = document.getElementById("timerLabel");
 
-let state = loadState();
+let state = rememberTodaysWorkout(loadState());
 state.current = syncCurrentPlan(state.current);
 applyDefaultHeight();
 saveState();
@@ -444,6 +476,18 @@ let swipeStartX = 0;
 let swipeStartY = 0;
 let swipeActive = false;
 let swipeHandled = false;
+
+function rememberTodaysWorkout(saved) {
+  const alreadySaved = (saved.history || []).some((item) => (
+    item.date === TODAYS_WORKOUT.date
+    && item.dayId === "chest"
+    && item.exercises
+    && item.exercises["chest-press"]
+  ));
+  if (alreadySaved) return saved;
+  saved.history = [...(saved.history || []), JSON.parse(JSON.stringify(TODAYS_WORKOUT))];
+  return saved;
+}
 
 function rememberLegsYesterday(saved) {
   const order = ["chest", "back", "legs"];
