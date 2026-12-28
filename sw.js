@@ -1,9 +1,9 @@
-const CACHE = "pf-workout-v39";
+const CACHE = "pf-workout-v40";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=39",
-  "./app.js?v=39",
+  "./styles.css?v=40",
+  "./app.js?v=40",
   "./phone-qr.png",
   "./manifest.webmanifest?v=19",
   "./apple-touch-icon.png?v=14",

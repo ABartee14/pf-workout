@@ -716,10 +716,27 @@ function todayCard() {
   const total = calorieTotal(items);
   const needsStats = items.length && !profileReady();
   return `
-    <div class="card today-card">
+    <button class="card today-card" id="todayCardBtn" type="button">
       <p class="next-label">Today</p>
       <strong>${total} calories</strong>
-      <p class="small">${needsStats ? "Workout saved. Add your weight and height below to count calories." : "All workouts and runs today, added up."}</p>
+      <p class="small">${needsStats ? "Workout saved. Add your weight and height below to count calories." : "Tap to see everything you did today."}</p>
+    </button>
+  `;
+}
+
+function historyItemHtml(item) {
+  return `
+    <div class="history-item">
+      <strong>${DAYS[item.dayId]?.name || item.dayId}</strong>
+      ${cardioSummary(item.cardio) ? `<p class="small">${cardioSummary(item.cardio)}</p>` : ""}
+      ${item.calories ? `<p class="small">Estimated calories: ${item.calories.total}</p>` : ""}
+      ${item.note ? `<p class="small">${item.note}</p>` : ""}
+      ${item.benchmarks && item.benchmarks.length ? `<p class="small">Benchmarks: ${item.benchmarks.join(", ")}</p>` : ""}
+      ${Object.entries(item.exercises || {}).map(([id, sets]) => {
+        const found = Object.values(DAYS).flatMap((d) => d.exercises).find((ex) => ex.id === id);
+        const name = found?.name || id;
+        return `<p class="small">${name}: ${formatSets(sets, found)}</p>`;
+      }).join("")}
     </div>
   `;
 }
@@ -1519,6 +1536,10 @@ function renderHome() {
   if (chestAbsBtn) chestAbsBtn.onclick = () => startWorkout("chest", true, false);
   if (backAbsBtn) backAbsBtn.onclick = () => startWorkout("back", true, false);
   bindProfileCard();
+  document.getElementById("todayCardBtn").onclick = () => {
+    view = { name: "today" };
+    render();
+  };
 }
 
 function renderWorkout() {
@@ -1683,25 +1704,29 @@ function renderHistory() {
       return `
         <div class="history-day">
           <p class="next-label">${date}${total ? ` · ${total} calories` : ""}</p>
-          ${items.map((item) => `
-            <div class="history-item">
-              <strong>${DAYS[item.dayId]?.name || item.dayId}</strong>
-              ${cardioSummary(item.cardio) ? `<p class="small">${cardioSummary(item.cardio)}</p>` : ""}
-              ${item.calories ? `<p class="small">Estimated calories: ${item.calories.total}</p>` : ""}
-              ${item.note ? `<p class="small">${item.note}</p>` : ""}
-              ${item.benchmarks && item.benchmarks.length ? `<p class="small">Benchmarks: ${item.benchmarks.join(", ")}</p>` : ""}
-              ${Object.entries(item.exercises || {}).map(([id, sets]) => {
-                const found = Object.values(DAYS).flatMap((d) => d.exercises).find((ex) => ex.id === id);
-                const name = found?.name || id;
-                return `<p class="small">${name}: ${formatSets(sets, found)}</p>`;
-              }).join("")}
-            </div>
-          `).join("")}
+          ${items.map((item) => historyItemHtml(item)).join("")}
         </div>
       `;
     }).join("") : `<p class="small">No workouts saved yet.</p>`}
     <h2 style="margin:20px 0 12px;">Progress</h2>
     ${progressHtml()}
+  `;
+  document.getElementById("backHome").onclick = () => { view = { name: "home" }; render(); };
+}
+
+function renderToday() {
+  const date = localDateStamp();
+  const items = todayHistory();
+  const total = calorieTotal(items);
+  app.innerHTML = `
+    <button class="secondary" id="backHome" type="button">Back to workouts</button>
+    <h2 style="margin:16px 0 12px;">Today</h2>
+    <div class="card today-card">
+      <p class="next-label">${date}</p>
+      <strong>${total} calories</strong>
+      <p class="small">${items.length ? "Everything saved today, added up." : "No workout saved yet today."}</p>
+    </div>
+    ${items.length ? items.map((item) => historyItemHtml(item)).join("") : ""}
   `;
   document.getElementById("backHome").onclick = () => { view = { name: "home" }; render(); };
 }
@@ -1864,8 +1889,9 @@ function renderDone() {
 
 function render() {
   document.body.classList.toggle("workout-done", view.name === "done");
-  historyBtn.textContent = view.name === "history" ? "Home" : "History";
+  historyBtn.textContent = view.name === "history" || view.name === "today" ? "Home" : "History";
   if (view.name === "history") renderHistory();
+  else if (view.name === "today") renderToday();
   else if (view.name === "workout") renderWorkout();
   else if (view.name === "cardio" || view.name === "wrapup") renderWrapUp();
   else if (view.name === "afterLift") renderAfterLift();
@@ -1904,7 +1930,7 @@ historyBtn.onclick = () => {
   if (view.name === "done") {
     view = { name: "history" };
   } else {
-    view = { name: view.name === "history" ? "home" : "history" };
+    view = { name: view.name === "history" || view.name === "today" ? "home" : "history" };
   }
   render();
 };

@@ -342,6 +342,12 @@ body.workout-done .top {
 .calorie-box p {
   margin: 4px 0;
 }
+button.today-card {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text);
+}
 .today-card strong {
   display: block;
   font-size: 28px;
