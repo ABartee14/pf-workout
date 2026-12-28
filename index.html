@@ -11,7 +11,21 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=14" />
   <link rel="icon" href="icon-192.png?v=14" />
   <link rel="manifest" href="manifest.webmanifest?v=19" />
-  <link rel="stylesheet" href="styles.css?v=41" />
+  <link rel="stylesheet" href="styles.css?v=42" />
+  <script>
+    (function () {
+      var version = "42";
+      fetch("version.txt?ts=" + Date.now(), { cache: "no-store" })
+        .then(function (response) { return response.text(); })
+        .then(function (text) {
+          var latest = String(text || "").trim();
+          if (latest && latest !== version) {
+            location.replace("./?v=" + encodeURIComponent(latest) + "&ts=" + Date.now());
+          }
+        })
+        .catch(function () {});
+    })();
+  </script>
 </head>
 <body>
   <header class="top">
@@ -40,6 +54,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=41"></script>
+  <script src="app.js?v=42"></script>
 </body>
 </html>

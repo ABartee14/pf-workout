@@ -1,9 +1,10 @@
-const CACHE = "pf-workout-v41";
+const CACHE = "pf-workout-v42";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=41",
-  "./app.js?v=41",
+  "./version.txt",
+  "./styles.css?v=42",
+  "./app.js?v=42",
   "./phone-qr.png",
   "./manifest.webmanifest?v=19",
   "./apple-touch-icon.png?v=14",
@@ -49,7 +50,8 @@ self.addEventListener("fetch", (event) => {
     || url.pathname.endsWith(".js")
     || url.pathname.endsWith(".css")
     || url.pathname.endsWith("sw.js")
-    || url.pathname.endsWith(".webmanifest");
+    || url.pathname.endsWith(".webmanifest")
+    || url.pathname.endsWith("version.txt");
   event.respondWith(
     isAppFile
       ? fetch(event.request)
