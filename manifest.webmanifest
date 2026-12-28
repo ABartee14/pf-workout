@@ -1,6 +1,6 @@
 {
-  "name": "Planet Fitness Workout",
-  "short_name": "PF Workout",
+  "name": "Alex's Workouts",
+  "short_name": "Alex's Workouts",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#000000",
