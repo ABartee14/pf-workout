@@ -2305,6 +2305,7 @@ function renderDone() {
       <p class="done-kicker">Workout done</p>
       <h2>${day ? day.name : "Workout"}</h2>
       <p>Nice work. The screen is green so you know it is finished. This workout is saved.</p>
+      <p>Save this to a Numbers file?</p>
       ${benchmarks.length ? `
         <div class="celebrate">
           <p class="done-kicker">Benchmark hit</p>
@@ -2321,9 +2322,11 @@ function renderDone() {
         </div>
       ` : `<p>Add your weight and height on the home screen to estimate calories next time.</p>`}
       <p>Next time: ${next.name}</p>
-      <button class="primary" id="doneHomeBtn" type="button">Back to home</button>
+      <button class="primary" id="saveNumbersBtn" type="button">Save to Numbers</button>
+      <button class="secondary" id="doneHomeBtn" type="button">Back to home</button>
     </div>
   `;
+  document.getElementById("saveNumbersBtn").onclick = () => { saveHistoryCopy(); };
   document.getElementById("doneHomeBtn").onclick = () => {
     view = { name: "home" };
     render();

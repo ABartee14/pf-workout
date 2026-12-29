@@ -317,6 +317,9 @@ body.workout-done .top {
 .done-card .primary {
   margin-top: 16px;
 }
+.done-card .secondary {
+  margin-top: 8px;
+}
 .celebrate {
   background: #e4f0e6;
   border-radius: 14px;
