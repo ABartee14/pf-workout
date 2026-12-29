@@ -2107,8 +2107,8 @@ function renderHistory() {
     <button class="secondary" id="backHome" type="button">Back to workouts</button>
     <div class="card" style="margin-top:16px;">
       <p class="next-label">Keep your history</p>
-      <p class="small">Every finished workout saves by itself. You can come back in a year and still see it in History.</p>
-      <button class="secondary" id="saveCopyBtn" type="button">Open in Numbers</button>
+      <p class="small">Every finished workout saves by itself in this app. If you want Numbers, save one file named Alex Workouts. The next time you save, replace that same file.</p>
+      <button class="secondary" id="saveCopyBtn" type="button">Save one Numbers file</button>
       <button class="secondary" id="restoreCopyBtn" type="button">Restore a copy</button>
       <input class="file-hidden" id="restoreFile" type="file" accept="application/json,.json,text/csv,.csv" />
     </div>
@@ -2305,7 +2305,6 @@ function renderDone() {
       <p class="done-kicker">Workout done</p>
       <h2>${day ? day.name : "Workout"}</h2>
       <p>Nice work. The screen is green so you know it is finished. This workout is saved.</p>
-      <p>Save this to a Numbers file?</p>
       ${benchmarks.length ? `
         <div class="celebrate">
           <p class="done-kicker">Benchmark hit</p>
@@ -2322,11 +2321,9 @@ function renderDone() {
         </div>
       ` : `<p>Add your weight and height on the home screen to estimate calories next time.</p>`}
       <p>Next time: ${next.name}</p>
-      <button class="primary" id="saveNumbersBtn" type="button">Save to Numbers</button>
-      <button class="secondary" id="doneHomeBtn" type="button">Back to home</button>
+      <button class="primary" id="doneHomeBtn" type="button">Back to home</button>
     </div>
   `;
-  document.getElementById("saveNumbersBtn").onclick = () => { saveHistoryCopy(); };
   document.getElementById("doneHomeBtn").onclick = () => {
     view = { name: "home" };
     render();
