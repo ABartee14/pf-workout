@@ -655,12 +655,77 @@ function saveHistoryBackup() {
   localStorage.setItem(HISTORY_KEY, JSON.stringify(state.history));
 }
 
+function csvEscape(value) {
+  const text = String(value ?? "");
+  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  return text;
+}
+
+function historyCsv() {
+  const rows = [[
+    "Date",
+    "Workout",
+    "Exercise",
+    "Set",
+    "Weight",
+    "Reps",
+    "Hold seconds",
+    "Cardio",
+    "Minutes",
+    "Miles",
+    "Calories",
+  ]];
+  (state.history || []).forEach((item) => {
+    const workout = DAYS[item.dayId]?.name || item.dayId;
+    const calories = item.calories?.total || "";
+    const cardio = item.cardio || {};
+    const exercises = Object.entries(item.exercises || {});
+    if (!exercises.length) {
+      rows.push([
+        item.date || "",
+        workout,
+        "",
+        "",
+        "",
+        "",
+        "",
+        cardio.type || "",
+        cardio.minutes || "",
+        cardio.miles || "",
+        calories,
+      ]);
+      return;
+    }
+    exercises.forEach(([id, sets], exerciseIndex) => {
+      const name = Object.values(DAYS).flatMap((day) => day.exercises).find((exercise) => exercise.id === id)?.name || id;
+      (sets || []).forEach((set, setIndex) => {
+        const firstRow = exerciseIndex === 0 && setIndex === 0;
+        rows.push([
+          item.date || "",
+          workout,
+          name,
+          setIndex + 1,
+          set.weight || "",
+          set.reps || "",
+          set.hold || "",
+          firstRow ? (cardio.type || "") : "",
+          firstRow ? (cardio.minutes || "") : "",
+          firstRow ? (cardio.miles || "") : "",
+          firstRow ? calories : "",
+        ]);
+      });
+    });
+  });
+  return rows.map((row) => row.map(csvEscape).join(",")).join("\n");
+}
+
 function backupPayload() {
   return {
     app: "Alex's Workouts",
     savedAt: new Date().toISOString(),
     profile: normalizeProfile(state.profile),
     history: Array.isArray(state.history) ? state.history : [],
+    csv: historyCsv(),
   };
 }
 
@@ -736,10 +801,9 @@ function saveState() {
 }
 
 async function saveHistoryCopy() {
-  const payload = backupPayload();
-  const name = `alex-workouts-${localDateStamp()}.json`;
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  const file = new File([blob], name, { type: "application/json" });
+  const name = "Alex Workouts.csv";
+  const blob = new Blob([historyCsv()], { type: "text/csv" });
+  const file = new File([blob], name, { type: "text/csv" });
   try {
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file], title: "Alex's Workouts history" });
@@ -758,15 +822,123 @@ async function saveHistoryCopy() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cell = "";
+  let quoted = false;
+  const source = String(text || "");
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i];
+    if (quoted) {
+      if (ch === '"' && source[i + 1] === '"') {
+        cell += '"';
+        i += 1;
+      } else if (ch === '"') {
+        quoted = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      quoted = true;
+    } else if (ch === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\n") {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+    } else if (ch !== "\r") {
+      cell += ch;
+    }
+  }
+  if (cell || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows;
+}
+
+function dayIdFromName(name) {
+  return Object.values(DAYS).find((day) => day.name === name)?.id || name;
+}
+
+function exerciseIdFromName(name) {
+  return Object.values(DAYS).flatMap((day) => day.exercises).find((exercise) => exercise.name === name)?.id || name;
+}
+
+function historyFromCsv(text) {
+  const rows = parseCsv(text).filter((row) => row.some((cell) => String(cell || "").trim()));
+  if (!rows.length || String(rows[0][0] || "").trim() !== "Date") throw new Error("bad csv");
+  const items = [];
+  let current = null;
+  const closeCurrent = () => {
+    if (!current) return;
+    items.push(current);
+    current = null;
+  };
+  rows.slice(1).forEach((row) => {
+    const date = String(row[0] || "").trim();
+    const workout = String(row[1] || "").trim();
+    const exerciseName = String(row[2] || "").trim();
+    const setNumber = Number(row[3]) || 0;
+    if (!date || !workout) return;
+    const dayId = dayIdFromName(workout);
+    const exerciseId = exerciseName ? exerciseIdFromName(exerciseName) : "";
+    const startsAgain = Boolean(
+      current
+      && exerciseId
+      && setNumber === 1
+      && current.exercises[exerciseId]
+    );
+    if (!current || current.date !== date || current.dayId !== dayId || startsAgain || (!exerciseName && current)) {
+      closeCurrent();
+      current = {
+        date,
+        dayId,
+        cardio: {
+          type: String(row[7] || "").trim(),
+          minutes: Number(row[8]) || 0,
+          miles: Number(row[9]) || 0,
+        },
+        calories: Number(row[10]) ? { total: Number(row[10]), formula: CALORIE_FORMULA } : undefined,
+        exercises: {},
+      };
+    }
+    if (!exerciseId) {
+      closeCurrent();
+      return;
+    }
+    if (!current.exercises[exerciseId]) current.exercises[exerciseId] = [];
+    current.exercises[exerciseId].push({
+      weight: Number(row[4]) || 0,
+      reps: Number(row[5]) || 0,
+      hold: Number(row[6]) || 0,
+    });
+  });
+  closeCurrent();
+  if (!items.length) throw new Error("empty");
+  return items;
+}
+
 function restoreHistoryCopy(file) {
   const reader = new FileReader();
   reader.onload = () => {
     try {
-      const parsed = JSON.parse(String(reader.result || ""));
-      const incoming = Array.isArray(parsed) ? parsed : parsed.history;
+      const text = String(reader.result || "");
+      let incoming = [];
+      let profile = null;
+      if (file.name.toLowerCase().endsWith(".csv") || text.trim().startsWith("Date,")) {
+        incoming = historyFromCsv(text);
+      } else {
+        const parsed = JSON.parse(text);
+        incoming = Array.isArray(parsed) ? parsed : parsed.history;
+        profile = parsed && parsed.profile;
+      }
       if (!Array.isArray(incoming) || !incoming.length) throw new Error("empty");
       state.history = mergeHistory(state.history, incoming);
-      if (parsed && parsed.profile) state.profile = chooseProfile(state.profile, parsed.profile);
+      if (profile) state.profile = chooseProfile(state.profile, profile);
       saveState();
       view = { name: "history" };
       render();
@@ -1473,6 +1645,7 @@ function finishWorkout() {
   stopTimer();
   view = { name: "done", dayId, calories, benchmarks, cardio, todayCalories: calorieTotal(todayHistory()) };
   render();
+  saveHistoryCopy();
 }
 
 function formatRest(seconds) {
@@ -1696,7 +1869,7 @@ function renderHome() {
   const next = DAYS[nextDayId()];
   const last = state.history[state.history.length - 1];
   app.innerHTML = `
-    ${saveFailed ? `<div class="card"><p class="small">This workout could not be saved on the phone. Tap History and Save a copy.</p></div>` : ""}
+    ${saveFailed ? `<div class="card"><p class="small">This workout could not be saved on the phone. Close the app and open it again.</p></div>` : ""}
     ${state.current ? `<button class="primary" id="resumeBtn" type="button">Continue today’s workout</button>` : ""}
     ${todayCard()}
     <div class="next-block">
@@ -1921,10 +2094,10 @@ function renderHistory() {
     <button class="secondary" id="backHome" type="button">Back to workouts</button>
     <div class="card" style="margin-top:16px;">
       <p class="next-label">Keep your history</p>
-      <p class="small">Every finished workout stays on this phone. Save a copy and keep that file in Files, so you can still look back in a year.</p>
-      <button class="primary" id="saveCopyBtn" type="button" style="margin-top:12px;">Save a copy</button>
+      <p class="small">Every finished workout saves by itself. You can come back in a year and still see it in History.</p>
+      <button class="secondary" id="saveCopyBtn" type="button">Open in Numbers</button>
       <button class="secondary" id="restoreCopyBtn" type="button">Restore a copy</button>
-      <input class="file-hidden" id="restoreFile" type="file" accept="application/json,.json" />
+      <input class="file-hidden" id="restoreFile" type="file" accept="application/json,.json,text/csv,.csv" />
     </div>
     <h2 style="margin:16px 0 12px;">History by day</h2>
     ${dates.length ? dates.map((date) => {
@@ -2099,7 +2272,7 @@ function renderDone() {
     <div class="done-card">
       <p class="done-kicker">Workout done</p>
       <h2>${day ? day.name : "Workout"}</h2>
-      <p>Nice work. The screen is green so you know it is finished.</p>
+      <p>Nice work. The screen is green so you know it is finished. This workout is saved. If your phone asks, save the file to Files or open it in Numbers.</p>
       ${benchmarks.length ? `
         <div class="celebrate">
           <p class="done-kicker">Benchmark hit</p>
