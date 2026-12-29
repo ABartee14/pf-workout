@@ -1775,7 +1775,7 @@ function dayGraphsHtml() {
   const ranges = ["1M", "3M", "6M", "1Y"].map((range) => `
     <button type="button" class="graph-range${graphRange === range ? " active" : ""}" data-range="${range}">${range}</button>
   `).join("");
-  const graphs = ["chest", "back", "legs", "abs", "treadmill"].map((dayId) => dayGraphHtml(dayId)).filter(Boolean);
+  const graphs = ["chest", "back", "legs"].map((dayId) => dayGraphHtml(dayId)).filter(Boolean);
   return `
     <div class="graph-ranges">${ranges}</div>
     <p class="small">Tap a machine to hide its line. Tap a dot to see the sets.</p>
