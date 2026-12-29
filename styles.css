@@ -356,6 +356,13 @@ button.today-card {
 .history-day {
   margin-bottom: 8px;
 }
+.file-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
 .video-link {
   display: inline-block;
   margin-top: 10px;

@@ -461,6 +461,10 @@ const timerSkip = document.getElementById("timerSkip");
 const timerPlus = document.getElementById("timerPlus");
 const timerLabel = document.getElementById("timerLabel");
 
+let saveFailed = false;
+let durableReady = false;
+const IDB_NAME = "alex-workouts";
+const IDB_STORE = "backup";
 let state = rememberTodaysWorkout(loadState());
 state.current = syncCurrentPlan(state.current);
 applyDefaultHeight();
@@ -529,27 +533,53 @@ function readHistoryBackup() {
   }
 }
 
+function normalizeSetsForKey(sets) {
+  return (sets || []).map((set) => ({
+    weight: Number(set.weight) || 0,
+    reps: Number(set.reps) || 0,
+    hold: Number(set.hold) || 0,
+  }));
+}
+
 function historyItemKey(item) {
+  const exercises = {};
+  Object.keys(item?.exercises || {}).sort().forEach((id) => {
+    exercises[id] = normalizeSetsForKey(item.exercises[id]);
+  });
+  const cardio = item?.cardio || {};
   return [
     item?.date || "",
     item?.dayId || "",
-    JSON.stringify(item?.exercises || {}),
-    JSON.stringify(item?.cardio || {}),
-    item?.note || "",
+    JSON.stringify(exercises),
+    JSON.stringify({
+      type: cardio.type || "",
+      minutes: Number(cardio.minutes) || 0,
+      miles: Number(cardio.miles) || 0,
+    }),
   ].join("|");
 }
 
 function mergeHistory(primary, backup) {
-  const merged = [];
-  const seen = new Set();
-  [...(Array.isArray(primary) ? primary : []), ...(Array.isArray(backup) ? backup : [])].forEach((item) => {
-    if (!item || !item.date) return;
+  const first = Array.isArray(primary) ? primary.filter((item) => item && item.date) : [];
+  const second = Array.isArray(backup) ? backup.filter((item) => item && item.date) : [];
+  if (!first.length) return second.slice();
+  if (!second.length) return first.slice();
+  const base = first.length >= second.length ? first.slice() : second.slice();
+  const extra = first.length >= second.length ? second : first;
+  const counts = {};
+  base.forEach((item) => {
     const key = historyItemKey(item);
-    if (seen.has(key)) return;
-    seen.add(key);
-    merged.push(item);
+    counts[key] = (counts[key] || 0) + 1;
   });
-  return merged;
+  extra.forEach((item) => {
+    const key = historyItemKey(item);
+    if (counts[key]) {
+      counts[key] -= 1;
+      return;
+    }
+    base.push(item);
+  });
+  return base;
 }
 
 function loadState() {
@@ -625,12 +655,126 @@ function saveHistoryBackup() {
   localStorage.setItem(HISTORY_KEY, JSON.stringify(state.history));
 }
 
+function backupPayload() {
+  return {
+    app: "Alex's Workouts",
+    savedAt: new Date().toISOString(),
+    profile: normalizeProfile(state.profile),
+    history: Array.isArray(state.history) ? state.history : [],
+  };
+}
+
+function openWorkoutDb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) {
+      reject(new Error("no idb"));
+      return;
+    }
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(IDB_STORE)) {
+        req.result.createObjectStore(IDB_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function idbGet(key) {
+  return openWorkoutDb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, "readonly");
+    const req = tx.objectStore(IDB_STORE).get(key);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  }));
+}
+
+function idbSet(key, value) {
+  return openWorkoutDb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, "readwrite");
+    tx.objectStore(IDB_STORE).put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  }));
+}
+
+function saveDurableBackup() {
+  if (!durableReady) return;
+  idbSet("history", backupPayload()).catch(() => {});
+}
+
+async function restoreDurableBackup() {
+  try {
+    const saved = await idbGet("history");
+    durableReady = true;
+    if (!saved || !Array.isArray(saved.history) || !saved.history.length) {
+      saveDurableBackup();
+      return;
+    }
+    const before = (state.history || []).length;
+    state.history = mergeHistory(state.history, saved.history);
+    state.profile = chooseProfile(state.profile, saved.profile);
+    saveState();
+    if (state.history.length !== before) render();
+  } catch (err) {
+    durableReady = true;
+    saveDurableBackup();
+  }
+}
+
 function saveState() {
   try {
     saveProfile();
     saveHistoryBackup();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch (err) {}
+    saveDurableBackup();
+    saveFailed = false;
+  } catch (err) {
+    saveFailed = true;
+  }
+}
+
+async function saveHistoryCopy() {
+  const payload = backupPayload();
+  const name = `alex-workouts-${localDateStamp()}.json`;
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const file = new File([blob], name, { type: "application/json" });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: "Alex's Workouts history" });
+      return;
+    }
+  } catch (err) {
+    if (err && err.name === "AbortError") return;
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function restoreHistoryCopy(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || ""));
+      const incoming = Array.isArray(parsed) ? parsed : parsed.history;
+      if (!Array.isArray(incoming) || !incoming.length) throw new Error("empty");
+      state.history = mergeHistory(state.history, incoming);
+      if (parsed && parsed.profile) state.profile = chooseProfile(state.profile, parsed.profile);
+      saveState();
+      view = { name: "history" };
+      render();
+    } catch (err) {
+      window.alert("That file could not be restored.");
+    }
+  };
+  reader.readAsText(file);
 }
 
 function repRange(target) {
@@ -1313,6 +1457,7 @@ function finishWorkout() {
   const calories = estimateCalories(session, cardio);
   const benchmarks = newBenchmarks(exercises, session.dayId);
   state.history.push({
+    id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
     date: localDateStamp(),
     dayId: session.dayId,
     withAbs: session.withAbs,
@@ -1438,6 +1583,22 @@ function completeHoldTimer() {
   completeCurrentSet();
 }
 
+function sessionTop(exercise, sets) {
+  if (exercise.timed || exercise.stretch) {
+    return Math.max(...sets.map((set) => Number(set.hold) || 0));
+  }
+  if (exercise.bodyweight) {
+    return Math.max(...sets.map((set) => Number(set.reps) || 0));
+  }
+  return Math.max(...sets.map((set) => Number(set.weight) || 0));
+}
+
+function progressUnit(exercise) {
+  if (exercise.timed || exercise.stretch) return "seconds";
+  if (exercise.bodyweight) return "reps";
+  return "lb";
+}
+
 function progressHtml() {
   const exercises = Object.values(DAYS).flatMap((day) => day.exercises);
   const rows = exercises.map((exercise) => {
@@ -1445,20 +1606,22 @@ function progressHtml() {
       .map((item) => ({ date: item.date, sets: item.exercises?.[exercise.id] }))
       .filter((item) => item.sets && item.sets.some((set) => set.weight || set.reps || set.hold));
     if (!sessions.length) return "";
+    const first = sessions[0];
     const last = sessions[sessions.length - 1];
-    const best = Math.max(...sessions.flatMap((item) => item.sets.map((set) => Number(set.weight) || 0)));
-    const lastBest = Math.max(...last.sets.map((set) => Number(set.weight) || 0));
-    const bestHold = Math.max(...sessions.flatMap((item) => item.sets.map((set) => Number(set.hold) || 0)));
-    const progressLine = exercise.timed || exercise.stretch
-      ? `Best hold: ${bestHold} seconds`
-      : exercise.bodyweight
-        ? `Best set: ${Math.max(...last.sets.map((set) => Number(set.reps) || 0))} reps`
-        : `Best weight: ${best} lb · Last top set: ${lastBest} lb`;
+    const unit = progressUnit(exercise);
+    const firstTop = sessionTop(exercise, first.sets);
+    const lastTop = sessionTop(exercise, last.sets);
+    const best = Math.max(...sessions.map((item) => sessionTop(exercise, item.sets)));
+    const started = sessions.length > 1
+      ? `<p class="small">Started: ${firstTop} ${unit} on ${first.date}</p>`
+      : "";
     return `
       <div class="history-item">
         <strong>${exercise.name}</strong>
-        <p class="small">Last: ${formatSets(last.sets, exercise)} on ${last.date}</p>
-        <p class="small">${progressLine}</p>
+        ${started}
+        <p class="small">Now: ${lastTop} ${unit} on ${last.date}</p>
+        <p class="small">Best: ${best} ${unit}</p>
+        <p class="small">Last: ${formatSets(last.sets, exercise)}</p>
       </div>
     `;
   }).filter(Boolean);
@@ -1533,6 +1696,7 @@ function renderHome() {
   const next = DAYS[nextDayId()];
   const last = state.history[state.history.length - 1];
   app.innerHTML = `
+    ${saveFailed ? `<div class="card"><p class="small">This workout could not be saved on the phone. Tap History and Save a copy.</p></div>` : ""}
     ${state.current ? `<button class="primary" id="resumeBtn" type="button">Continue today’s workout</button>` : ""}
     ${todayCard()}
     <div class="next-block">
@@ -1755,6 +1919,13 @@ function renderHistory() {
   const dates = [...new Set(state.history.map((item) => item.date))].sort().reverse();
   app.innerHTML = `
     <button class="secondary" id="backHome" type="button">Back to workouts</button>
+    <div class="card" style="margin-top:16px;">
+      <p class="next-label">Keep your history</p>
+      <p class="small">Every finished workout stays on this phone. Save a copy and keep that file in Files, so you can still look back in a year.</p>
+      <button class="primary" id="saveCopyBtn" type="button" style="margin-top:12px;">Save a copy</button>
+      <button class="secondary" id="restoreCopyBtn" type="button">Restore a copy</button>
+      <input class="file-hidden" id="restoreFile" type="file" accept="application/json,.json" />
+    </div>
     <h2 style="margin:16px 0 12px;">History by day</h2>
     ${dates.length ? dates.map((date) => {
       const items = historyOnDate(date);
@@ -1770,6 +1941,15 @@ function renderHistory() {
     ${progressHtml()}
   `;
   document.getElementById("backHome").onclick = () => { view = { name: "home" }; render(); };
+  document.getElementById("saveCopyBtn").onclick = () => { saveHistoryCopy(); };
+  document.getElementById("restoreCopyBtn").onclick = () => {
+    document.getElementById("restoreFile").click();
+  };
+  document.getElementById("restoreFile").onchange = (event) => {
+    const file = event.target.files && event.target.files[0];
+    if (file) restoreHistoryCopy(file);
+    event.target.value = "";
+  };
 }
 
 function renderToday() {
@@ -2041,3 +2221,4 @@ if ("serviceWorker" in navigator) {
 
 fillMissingCalories();
 render();
+restoreDurableBackup();
