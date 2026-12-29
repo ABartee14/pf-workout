@@ -362,6 +362,7 @@ button.today-card {
 .progress-graph {
   display: block;
   width: 100%;
+  max-width: 420px;
   height: auto;
   aspect-ratio: 320 / 220;
   margin: 8px 0 10px;
