@@ -1785,6 +1785,37 @@ function progressUnit(exercise) {
   return "lb";
 }
 
+function progressGraph(sessions, exercise) {
+  if (sessions.length < 2) return "";
+  const unit = progressUnit(exercise);
+  const points = sessions.map((item) => ({
+    date: item.date,
+    value: sessionTop(exercise, item.sets),
+  }));
+  const width = 320;
+  const height = 120;
+  const padX = 18;
+  const padY = 16;
+  const values = points.map((point) => point.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = Math.max(1, max - min);
+  const coords = points.map((point, index) => {
+    const x = padX + (index * (width - padX * 2)) / (points.length - 1);
+    const y = height - padY - ((point.value - min) / span) * (height - padY * 2);
+    return { ...point, x, y };
+  });
+  const line = coords.map((point) => `${point.x},${point.y}`).join(" ");
+  const dots = coords.map((point) => `<circle cx="${point.x}" cy="${point.y}" r="3.5" fill="#2c5a38"></circle>`).join("");
+  return `
+    <svg class="progress-graph" viewBox="0 0 ${width} ${height}" role="img" aria-label="${exercise.name} over time">
+      <polyline fill="none" stroke="#3f7a4c" stroke-width="3" points="${line}"></polyline>
+      ${dots}
+    </svg>
+    <p class="small">${points[0].date}: ${points[0].value} ${unit} · ${points[points.length - 1].date}: ${points[points.length - 1].value} ${unit}</p>
+  `;
+}
+
 function progressHtml() {
   const exercises = Object.values(DAYS).flatMap((day) => day.exercises);
   const rows = exercises.map((exercise) => {
@@ -1804,6 +1835,7 @@ function progressHtml() {
     return `
       <div class="history-item">
         <strong>${exercise.name}</strong>
+        ${progressGraph(sessions, exercise)}
         ${started}
         <p class="small">Now: ${lastTop} ${unit} on ${last.date}</p>
         <p class="small">Best: ${best} ${unit}</p>
@@ -2107,9 +2139,9 @@ function renderHistory() {
     <button class="secondary" id="backHome" type="button">Back to workouts</button>
     <div class="card" style="margin-top:16px;">
       <p class="next-label">Keep your history</p>
-      <p class="small">Every finished workout saves by itself in this app. If you want Numbers, save one file named Alex Workouts. The next time you save, replace that same file.</p>
+      <p class="small">Every finished workout saves by itself in this app. Save one file named Alex Workouts. Next year, insert that same file here and the graphs will show the year.</p>
       <button class="secondary" id="saveCopyBtn" type="button">Save one Numbers file</button>
-      <button class="secondary" id="restoreCopyBtn" type="button">Restore a copy</button>
+      <button class="secondary" id="restoreCopyBtn" type="button">Insert workout file</button>
       <input class="file-hidden" id="restoreFile" type="file" accept="application/json,.json,text/csv,.csv" />
     </div>
     <h2 style="margin:16px 0 12px;">History by day</h2>
