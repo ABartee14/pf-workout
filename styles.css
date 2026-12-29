@@ -363,28 +363,70 @@ button.today-card {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 320 / 150;
-  margin: 6px 0 12px;
-  background: #f4f0e6;
+  aspect-ratio: 320 / 220;
+  margin: 8px 0 10px;
+  background: #fffdf8;
   border-radius: 12px;
 }
-.machine-graph {
-  margin-top: 14px;
-}
-.machine-graph-head {
+.graph-ranges {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
+  gap: 8px;
+  margin: 0 0 10px;
 }
-.machine-graph-head strong {
-  font-size: 16px;
-}
-.machine-graph-head span {
-  color: var(--green-dark);
-  font-size: 14px;
+.graph-range {
+  flex: 1;
+  background: #ece7db;
+  color: var(--ink);
   font-weight: 700;
+  padding: 10px 8px;
+}
+.graph-range.active {
+  background: var(--ink);
+  color: white;
+}
+.graph-tip {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  background: var(--green-soft);
+  border-radius: 12px;
+  color: var(--green-dark);
+  font-weight: 650;
+}
+.graph-legend-list {
+  display: grid;
+  gap: 8px;
+}
+.graph-legend-btn {
+  display: grid;
+  grid-template-columns: 12px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-weight: 500;
+}
+.graph-legend-btn span {
+  width: 12px;
+  height: 12px;
+  border-radius: 99px;
+}
+.graph-legend-btn strong {
+  font-size: 15px;
+}
+.graph-legend-btn em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 13px;
   white-space: nowrap;
+}
+.graph-legend-btn.off {
+  opacity: 0.4;
+}
+.graph-dot {
+  cursor: pointer;
 }
 .video-link {
   display: inline-block;

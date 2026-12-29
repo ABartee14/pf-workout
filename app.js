@@ -490,6 +490,10 @@ state.current = syncCurrentPlan(state.current);
 applyDefaultHeight();
 saveState();
 let view = { name: "home" };
+let graphRange = "1Y";
+const hiddenGraphLines = new Set();
+let graphTip = "";
+let graphTipDay = "";
 let timerId = null;
 let restLeft = 0;
 let restEndsAt = 0;
@@ -1597,13 +1601,22 @@ function progressUnit(exercise) {
   return "lb";
 }
 
-const GRAPH_COLORS = ["#2c5a38", "#c45c26", "#2f5f9a", "#8a3d6b", "#b0892e", "#3d6b6b"];
+const GRAPH_COLORS = ["#2f9e44", "#2f6fed", "#e0a100", "#8b5cf6", "#e03131", "#0c8599"];
+
+function rangeStartDate(range) {
+  const start = new Date();
+  const days = range === "1M" ? 31 : range === "3M" ? 92 : range === "6M" ? 183 : 366;
+  start.setDate(start.getDate() - days);
+  return localDateStamp(start);
+}
 
 function sessionsForDay(dayId) {
   const day = DAYS[dayId];
   const exerciseIds = (day?.exercises || []).map((exercise) => exercise.id);
+  const start = rangeStartDate(graphRange);
   return state.history
     .filter((item) => {
+      if (String(item.date) < start) return false;
       if (item.dayId === dayId) return true;
       if (dayId === "treadmill") return Number(item.cardio?.miles) > 0;
       if (dayId === "abs") {
@@ -1626,54 +1639,84 @@ function graphNumber(value) {
   return Number.isInteger(number) ? String(number) : String(Math.round(number * 10) / 10);
 }
 
-function machineGraphHtml(name, unit, color, points) {
-  const usable = points.filter(Boolean);
-  if (usable.length < 2) return "";
+function niceGraphMax(max) {
+  const value = Math.max(1, Number(max) || 0);
+  if (value <= 8) return 8;
+  if (value <= 20) return 20;
+  const step = value <= 80 ? 20 : 40;
+  return Math.ceil(value / step) * step;
+}
+
+function percentLabel(first, last) {
+  if (!first) return "";
+  const pct = Math.round(((last - first) / first) * 100);
+  if (pct > 0) return `+${pct}%`;
+  return `${pct}%`;
+}
+
+function dayChartHtml(dayId, title, unit, sessions, series) {
+  const visible = series.filter((item) => item.points.some(Boolean));
+  if (!visible.length) return "";
   const width = 320;
-  const height = 150;
-  const padL = 18;
-  const padR = 16;
-  const padT = 26;
-  const padB = 28;
-  const values = usable.map((point) => point.value);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = Math.max(1, max - min);
-  const xFor = (index) => padL + (usable.length === 1 ? 0 : (index * (width - padL - padR)) / (usable.length - 1));
-  const yFor = (value) => padT + (1 - (value - min) / span) * (height - padT - padB);
-  const coords = usable.map((point, index) => `${xFor(index)},${yFor(point.value)}`);
-  const showEveryLabel = usable.length <= 5;
-  const dots = usable.map((point, index) => {
-    const x = xFor(index);
-    const y = yFor(point.value);
-    const label = showEveryLabel || index === 0 || index === usable.length - 1;
-    const anchor = index === 0 ? "start" : index === usable.length - 1 ? "end" : "middle";
-    const labelX = index === 0 ? x + 2 : index === usable.length - 1 ? x - 2 : x;
-    const labelY = Math.max(14, y - 10);
-    return `<circle cx="${x}" cy="${y}" r="4.5" fill="${color}"></circle>${label ? `<text x="${labelX}" y="${labelY}" text-anchor="${anchor}" font-size="12" font-weight="700" fill="#1c1f1b">${graphNumber(point.value)}</text>` : ""}`;
+  const height = 220;
+  const padL = 36;
+  const padR = 14;
+  const padT = 18;
+  const padB = 32;
+  const values = visible.flatMap((item) => item.points.filter(Boolean).map((point) => point.value));
+  const max = niceGraphMax(Math.max(...values));
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((part) => Math.round(max * part));
+  const xFor = (index) => padL + (sessions.length === 1 ? (width - padL - padR) / 2 : (index * (width - padL - padR)) / (sessions.length - 1));
+  const yFor = (value) => padT + (1 - value / max) * (height - padT - padB);
+  const grid = ticks.map((tick) => {
+    const y = yFor(tick);
+    return `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="#e3ddd0" stroke-width="1"></line><text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="#6b7066">${graphNumber(tick)}</text>`;
   }).join("");
-  const first = usable[0];
-  const last = usable[usable.length - 1];
-  const change = last.value - first.value;
-  const changeText = change > 0
-    ? `Up ${graphNumber(change)} ${unit}`
-    : change < 0
-      ? `Down ${graphNumber(Math.abs(change))} ${unit}`
-      : `Same ${graphNumber(last.value)} ${unit}`;
+  const labelIndexes = sessions.length <= 4
+    ? sessions.map((_, index) => index)
+    : [0, Math.round((sessions.length - 1) / 2), sessions.length - 1];
+  const dateLabels = [...new Set(labelIndexes)].map((index) => {
+    const anchor = index === 0 ? "start" : index === sessions.length - 1 ? "end" : "middle";
+    return `<text x="${xFor(index)}" y="${height - 8}" text-anchor="${anchor}" font-size="11" fill="#6b7066">${shortDate(sessions[index].date)}</text>`;
+  }).join("");
+  const lines = visible.map((item) => {
+    if (hiddenGraphLines.has(item.id)) return "";
+    const coords = item.points
+      .map((point, index) => (point ? `${xFor(index)},${yFor(point.value)}` : null))
+      .filter(Boolean);
+    const dots = item.points.map((point, index) => {
+      if (!point) return "";
+      return `<circle class="graph-dot" data-day="${dayId}" data-tip="${point.tip}" cx="${xFor(index)}" cy="${yFor(point.value)}" r="6" fill="${item.color}"></circle>`;
+    }).join("");
+    const line = coords.length > 1
+      ? `<polyline fill="none" stroke="${item.color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(" ")}"></polyline>`
+      : "";
+    return `${line}${dots}`;
+  }).join("");
+  const legend = visible.map((item) => {
+    const points = item.points.filter(Boolean);
+    const first = points[0];
+    const last = points[points.length - 1];
+    const hidden = hiddenGraphLines.has(item.id) ? " off" : "";
+    return `
+      <button type="button" class="graph-legend-btn${hidden}" data-line="${item.id}">
+        <span style="background:${item.color}"></span>
+        <strong>${item.name}</strong>
+        <em>${graphNumber(first.value)} → ${graphNumber(last.value)} ${item.unit} ${percentLabel(first.value, last.value)}</em>
+      </button>
+    `;
+  }).join("");
   return `
-    <div class="machine-graph">
-      <div class="machine-graph-head">
-        <strong>${name}</strong>
-        <span>${changeText}</span>
-      </div>
-      <svg class="progress-graph machine-line" viewBox="0 0 ${width} ${height}" role="img" aria-label="${name} from ${graphNumber(first.value)} to ${graphNumber(last.value)} ${unit}">
-        <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${height - padB}" stroke="#d7d1c4" stroke-width="1"></line>
-        <line x1="${padL}" y1="${height - padB}" x2="${width - padR}" y2="${height - padB}" stroke="#d7d1c4" stroke-width="1"></line>
-        <text x="${padL}" y="${height - 8}" font-size="12" fill="#6b7066">${shortDate(first.date)}</text>
-        <text x="${width - padR}" y="${height - 8}" text-anchor="end" font-size="12" fill="#6b7066">${shortDate(last.date)}</text>
-        <polyline fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(" ")}"></polyline>
-        ${dots}
+    <div class="history-item">
+      <strong>${title}</strong>
+      <p class="small">${unit}</p>
+      <svg class="progress-graph day-graph" viewBox="0 0 ${width} ${height}" role="img" aria-label="${title} progress">
+        ${grid}
+        ${dateLabels}
+        ${lines}
       </svg>
+      ${graphTip && graphTipDay === dayId ? `<p class="graph-tip">${graphTip}</p>` : ""}
+      <div class="graph-legend-list">${legend}</div>
     </div>
   `;
 }
@@ -1682,34 +1725,94 @@ function dayGraphHtml(dayId) {
   const day = DAYS[dayId];
   if (!day) return "";
   const sessions = sessionsForDay(dayId);
-  if (sessions.length < 2) return "";
+  if (!sessions.length) return "";
   if (dayId === "treadmill") {
-    const graph = machineGraphHtml("Distance", "miles", GRAPH_COLORS[0], sessions.map((item) => ({
-      date: item.date,
-      value: Number(item.cardio?.miles) || 0,
-    })));
-    if (!graph) return "";
-    return `<div class="history-item"><strong>Treadmill</strong>${graph}</div>`;
+    return dayChartHtml(dayId, "Treadmill", "miles", sessions, [{
+      id: "treadmill:miles",
+      name: "Distance",
+      unit: "miles",
+      color: GRAPH_COLORS[0],
+      points: sessions.map((item) => {
+        const miles = Number(item.cardio?.miles) || 0;
+        return {
+          date: item.date,
+          value: miles,
+          tip: `${item.date} · ${graphNumber(miles)} miles`,
+        };
+      }),
+    }]);
   }
-  const graphs = (day.exercises || [])
+  const series = (day.exercises || [])
     .filter((exercise) => !exercise.stretch)
-    .map((exercise, index) => {
-      const points = sessions.map((item) => {
+    .map((exercise, index) => ({
+      id: `${dayId}:${exercise.id}`,
+      name: exercise.name,
+      unit: progressUnit(exercise),
+      color: GRAPH_COLORS[index % GRAPH_COLORS.length],
+      points: sessions.map((item) => {
         const sets = item.exercises?.[exercise.id];
         if (!sets || !sets.some((set) => set.weight || set.reps || set.hold)) return null;
-        return { date: item.date, value: sessionTop(exercise, sets) };
-      }).filter(Boolean);
-      return machineGraphHtml(exercise.name, progressUnit(exercise), GRAPH_COLORS[index % GRAPH_COLORS.length], points);
-    })
-    .filter(Boolean);
-  if (!graphs.length) return "";
-  return `<div class="history-item"><strong>${day.name}</strong>${graphs.join("")}</div>`;
+        const value = sessionTop(exercise, sets);
+        return {
+          date: item.date,
+          value,
+          tip: `${item.date} · ${exercise.name} · ${graphNumber(value)} ${progressUnit(exercise)} · ${formatSets(sets, exercise)}`,
+        };
+      }),
+    }))
+    .filter((item) => item.points.some(Boolean));
+  if (!series.length) return "";
+  const units = [...new Set(series.map((item) => item.unit))];
+  return units.map((unit) => {
+    const group = series.filter((item) => item.unit === unit);
+    const title = units.length > 1 ? `${day.name}` : day.name;
+    const unitLabel = unit === "lb" ? "lbs" : unit;
+    return dayChartHtml(dayId, title, unitLabel, sessions, group);
+  }).join("");
 }
 
 function dayGraphsHtml() {
+  const ranges = ["1M", "3M", "6M", "1Y"].map((range) => `
+    <button type="button" class="graph-range${graphRange === range ? " active" : ""}" data-range="${range}">${range}</button>
+  `).join("");
   const graphs = ["chest", "back", "legs", "abs", "treadmill"].map((dayId) => dayGraphHtml(dayId)).filter(Boolean);
-  if (!graphs.length) return `<p class="small">Finish the same workout day twice to start a graph.</p>`;
-  return graphs.join("");
+  return `
+    <div class="graph-ranges">${ranges}</div>
+    <p class="small">Tap a machine to hide its line. Tap a dot to see the sets.</p>
+    ${graphs.length ? graphs.join("") : `<p class="small">No workouts in this time range yet.</p>`}
+  `;
+}
+
+function bindGraphControls() {
+  const rerender = () => {
+    const y = window.scrollY;
+    render();
+    window.scrollTo(0, y);
+  };
+  document.querySelectorAll(".graph-range").forEach((button) => {
+    button.onclick = () => {
+      graphRange = button.dataset.range;
+      graphTip = "";
+      graphTipDay = "";
+      rerender();
+    };
+  });
+  document.querySelectorAll(".graph-legend-btn").forEach((button) => {
+    button.onclick = () => {
+      const id = button.dataset.line;
+      if (hiddenGraphLines.has(id)) hiddenGraphLines.delete(id);
+      else hiddenGraphLines.add(id);
+      rerender();
+    };
+  });
+  document.querySelectorAll(".graph-dot").forEach((dot) => {
+    dot.onclick = () => {
+      graphTip = dot.dataset.tip || "";
+      graphTipDay = dot.dataset.day || "";
+      rerender();
+      document.querySelector(".graph-tip")?.scrollIntoView({ block: "center" });
+    };
+  });
 }
 
 function progressHtml() {
@@ -2049,6 +2152,7 @@ function renderHistory() {
     ${progressHtml()}
   `;
   document.getElementById("backHome").onclick = () => { view = { name: "home" }; render(); };
+  bindGraphControls();
 }
 
 function renderToday() {
