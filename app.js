@@ -384,6 +384,26 @@ const BENCHMARKS = {
 
 const WORKOUT_MARKS = [1, 5, 10, 25, 50];
 
+const BACK_DAY_WORKOUT = {
+  date: "2026-12-29",
+  dayId: "back",
+  withAbs: false,
+  withStretch: false,
+  cardio: {
+    type: "mix",
+    minutes: 53,
+    miles: 4,
+  },
+  benchmarks: ["5 strength workouts finished"],
+  exercises: {
+    "lat-pulldown": [{ weight: 100, reps: 12, hold: 0 }, { weight: 100, reps: 12, hold: 0 }, { weight: 100, reps: 12, hold: 0 }],
+    "rope-pushdown": [{ weight: 40, reps: 15, hold: 0 }, { weight: 40, reps: 15, hold: 0 }, { weight: 40, reps: 13, hold: 0 }],
+    "back-extension": [{ weight: 110, reps: 12, hold: 0 }, { weight: 110, reps: 12, hold: 0 }, { weight: 110, reps: 12, hold: 0 }],
+    "tricep-press": [{ weight: 70, reps: 15, hold: 0 }, { weight: 70, reps: 15, hold: 0 }, { weight: 70, reps: 15, hold: 0 }],
+    "seated-row": [{ weight: 130, reps: 10, hold: 0 }, { weight: 130, reps: 10, hold: 0 }, { weight: 130, reps: 6, hold: 0 }],
+  },
+};
+
 const TODAYS_WORKOUT = {
   date: "2026-12-28",
   dayId: "chest",
@@ -481,15 +501,21 @@ let swipeStartY = 0;
 let swipeActive = false;
 let swipeHandled = false;
 
-function rememberTodaysWorkout(saved) {
-  const alreadySaved = (saved.history || []).some((item) => (
-    item.date === TODAYS_WORKOUT.date
-    && item.dayId === "chest"
+function workoutAlreadySaved(history, workout) {
+  const marker = Object.keys(workout.exercises || {})[0];
+  return (history || []).some((item) => (
+    item.date === workout.date
+    && item.dayId === workout.dayId
     && item.exercises
-    && item.exercises["chest-press"]
+    && item.exercises[marker]
   ));
-  if (alreadySaved) return saved;
-  saved.history = [...(saved.history || []), JSON.parse(JSON.stringify(TODAYS_WORKOUT))];
+}
+
+function rememberTodaysWorkout(saved) {
+  [TODAYS_WORKOUT, BACK_DAY_WORKOUT].forEach((workout) => {
+    if (workoutAlreadySaved(saved.history, workout)) return;
+    saved.history = [...(saved.history || []), JSON.parse(JSON.stringify(workout))];
+  });
   return saved;
 }
 
@@ -1589,40 +1615,65 @@ function sessionsForDay(dayId) {
     .sort((a, b) => String(a.date).localeCompare(String(b.date)));
 }
 
-function seriesGraphHtml(title, sessions, series) {
+function shortDate(date) {
+  const parts = String(date || "").split("-");
+  if (parts.length < 3) return String(date || "");
+  return `${Number(parts[1])}/${Number(parts[2])}`;
+}
+
+function graphNumber(value) {
+  const number = Number(value) || 0;
+  return Number.isInteger(number) ? String(number) : String(Math.round(number * 10) / 10);
+}
+
+function machineGraphHtml(name, unit, color, points) {
+  const usable = points.filter(Boolean);
+  if (usable.length < 2) return "";
   const width = 320;
-  const height = 160;
-  const padX = 18;
-  const padY = 16;
-  const values = series.flatMap((item) => item.points.filter(Boolean).map((point) => point.value));
-  if (values.length < 2) return "";
+  const height = 150;
+  const padL = 18;
+  const padR = 16;
+  const padT = 26;
+  const padB = 28;
+  const values = usable.map((point) => point.value);
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = Math.max(1, max - min);
-  const xFor = (index) => padX + (sessions.length === 1 ? 0 : (index * (width - padX * 2)) / (sessions.length - 1));
-  const yFor = (value) => height - padY - ((value - min) / span) * (height - padY * 2);
-  const lines = series.map((item) => {
-    const coords = item.points
-      .map((point, index) => (point ? `${xFor(index)},${yFor(point.value)}` : null))
-      .filter(Boolean);
-    if (coords.length < 2) return "";
-    const dots = item.points.map((point, index) => (
-      point ? `<circle cx="${xFor(index)}" cy="${yFor(point.value)}" r="3.5" fill="${item.color}"></circle>` : ""
-    )).join("");
-    return `<polyline fill="none" stroke="${item.color}" stroke-width="3" points="${coords.join(" ")}"></polyline>${dots}`;
+  const xFor = (index) => padL + (usable.length === 1 ? 0 : (index * (width - padL - padR)) / (usable.length - 1));
+  const yFor = (value) => padT + (1 - (value - min) / span) * (height - padT - padB);
+  const coords = usable.map((point, index) => `${xFor(index)},${yFor(point.value)}`);
+  const showEveryLabel = usable.length <= 5;
+  const dots = usable.map((point, index) => {
+    const x = xFor(index);
+    const y = yFor(point.value);
+    const label = showEveryLabel || index === 0 || index === usable.length - 1;
+    const anchor = index === 0 ? "start" : index === usable.length - 1 ? "end" : "middle";
+    const labelX = index === 0 ? x + 2 : index === usable.length - 1 ? x - 2 : x;
+    const labelY = Math.max(14, y - 10);
+    return `<circle cx="${x}" cy="${y}" r="4.5" fill="${color}"></circle>${label ? `<text x="${labelX}" y="${labelY}" text-anchor="${anchor}" font-size="12" font-weight="700" fill="#1c1f1b">${graphNumber(point.value)}</text>` : ""}`;
   }).join("");
-  if (!lines) return "";
-  const legend = series.map((item) => `
-    <p class="graph-legend"><span style="background:${item.color}"></span>${item.name} (${item.unit})</p>
-  `).join("");
+  const first = usable[0];
+  const last = usable[usable.length - 1];
+  const change = last.value - first.value;
+  const changeText = change > 0
+    ? `Up ${graphNumber(change)} ${unit}`
+    : change < 0
+      ? `Down ${graphNumber(Math.abs(change))} ${unit}`
+      : `Same ${graphNumber(last.value)} ${unit}`;
   return `
-    <div class="history-item">
-      <strong>${title}</strong>
-      <svg class="progress-graph day-graph" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${title} gains over time">
-        ${lines}
+    <div class="machine-graph">
+      <div class="machine-graph-head">
+        <strong>${name}</strong>
+        <span>${changeText}</span>
+      </div>
+      <svg class="progress-graph machine-line" viewBox="0 0 ${width} ${height}" role="img" aria-label="${name} from ${graphNumber(first.value)} to ${graphNumber(last.value)} ${unit}">
+        <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${height - padB}" stroke="#d7d1c4" stroke-width="1"></line>
+        <line x1="${padL}" y1="${height - padB}" x2="${width - padR}" y2="${height - padB}" stroke="#d7d1c4" stroke-width="1"></line>
+        <text x="${padL}" y="${height - 8}" font-size="12" fill="#6b7066">${shortDate(first.date)}</text>
+        <text x="${width - padR}" y="${height - 8}" text-anchor="end" font-size="12" fill="#6b7066">${shortDate(last.date)}</text>
+        <polyline fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(" ")}"></polyline>
+        ${dots}
       </svg>
-      <p class="small">${sessions[0].date} to ${sessions[sessions.length - 1].date}</p>
-      <div class="graph-legend-list">${legend}</div>
     </div>
   `;
 }
@@ -1633,40 +1684,26 @@ function dayGraphHtml(dayId) {
   const sessions = sessionsForDay(dayId);
   if (sessions.length < 2) return "";
   if (dayId === "treadmill") {
-    return seriesGraphHtml("Treadmill", sessions, [{
-      name: "Distance",
-      unit: "miles",
-      color: GRAPH_COLORS[0],
-      points: sessions.map((item) => ({
-        date: item.date,
-        value: Number(item.cardio?.miles) || 0,
-      })),
-    }]);
+    const graph = machineGraphHtml("Distance", "miles", GRAPH_COLORS[0], sessions.map((item) => ({
+      date: item.date,
+      value: Number(item.cardio?.miles) || 0,
+    })));
+    if (!graph) return "";
+    return `<div class="history-item"><strong>Treadmill</strong>${graph}</div>`;
   }
-  const series = (day.exercises || [])
+  const graphs = (day.exercises || [])
     .filter((exercise) => !exercise.stretch)
     .map((exercise, index) => {
       const points = sessions.map((item) => {
         const sets = item.exercises?.[exercise.id];
         if (!sets || !sets.some((set) => set.weight || set.reps || set.hold)) return null;
         return { date: item.date, value: sessionTop(exercise, sets) };
-      });
-      if (points.filter(Boolean).length < 2) return null;
-      return {
-        name: exercise.name,
-        unit: progressUnit(exercise),
-        color: GRAPH_COLORS[index % GRAPH_COLORS.length],
-        points,
-      };
+      }).filter(Boolean);
+      return machineGraphHtml(exercise.name, progressUnit(exercise), GRAPH_COLORS[index % GRAPH_COLORS.length], points);
     })
     .filter(Boolean);
-  if (!series.length) return "";
-  const units = [...new Set(series.map((item) => item.unit))];
-  return units.map((unit) => {
-    const group = series.filter((item) => item.unit === unit);
-    const title = units.length > 1 ? `${day.name} · ${unit}` : day.name;
-    return seriesGraphHtml(title, sessions, group);
-  }).join("");
+  if (!graphs.length) return "";
+  return `<div class="history-item"><strong>${day.name}</strong>${graphs.join("")}</div>`;
 }
 
 function dayGraphsHtml() {
