@@ -655,77 +655,12 @@ function saveHistoryBackup() {
   localStorage.setItem(HISTORY_KEY, JSON.stringify(state.history));
 }
 
-function csvEscape(value) {
-  const text = String(value ?? "");
-  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
-  return text;
-}
-
-function historyCsv() {
-  const rows = [[
-    "Date",
-    "Workout",
-    "Exercise",
-    "Set",
-    "Weight",
-    "Reps",
-    "Hold seconds",
-    "Cardio",
-    "Minutes",
-    "Miles",
-    "Calories",
-  ]];
-  (state.history || []).forEach((item) => {
-    const workout = DAYS[item.dayId]?.name || item.dayId;
-    const calories = item.calories?.total || "";
-    const cardio = item.cardio || {};
-    const exercises = Object.entries(item.exercises || {});
-    if (!exercises.length) {
-      rows.push([
-        item.date || "",
-        workout,
-        "",
-        "",
-        "",
-        "",
-        "",
-        cardio.type || "",
-        cardio.minutes || "",
-        cardio.miles || "",
-        calories,
-      ]);
-      return;
-    }
-    exercises.forEach(([id, sets], exerciseIndex) => {
-      const name = Object.values(DAYS).flatMap((day) => day.exercises).find((exercise) => exercise.id === id)?.name || id;
-      (sets || []).forEach((set, setIndex) => {
-        const firstRow = exerciseIndex === 0 && setIndex === 0;
-        rows.push([
-          item.date || "",
-          workout,
-          name,
-          setIndex + 1,
-          set.weight || "",
-          set.reps || "",
-          set.hold || "",
-          firstRow ? (cardio.type || "") : "",
-          firstRow ? (cardio.minutes || "") : "",
-          firstRow ? (cardio.miles || "") : "",
-          firstRow ? calories : "",
-        ]);
-      });
-    });
-  });
-  return rows.map((row) => row.map(csvEscape).join(",")).join("\n");
-}
-
 function backupPayload() {
   return {
     app: "Alex's Workouts",
     savedAt: new Date().toISOString(),
     profile: normalizeProfile(state.profile),
     history: Array.isArray(state.history) ? state.history : [],
-    csv: historyCsv(),
   };
 }
 
@@ -798,155 +733,6 @@ function saveState() {
   } catch (err) {
     saveFailed = true;
   }
-}
-
-async function saveHistoryCopy() {
-  const name = "Alex Workouts.csv";
-  const blob = new Blob([historyCsv()], { type: "text/csv" });
-  const file = new File([blob], name, { type: "text/csv" });
-  try {
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: "Alex's Workouts history" });
-      return;
-    }
-  } catch (err) {
-    if (err && err.name === "AbortError") return;
-  }
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function parseCsv(text) {
-  const rows = [];
-  let row = [];
-  let cell = "";
-  let quoted = false;
-  const source = String(text || "");
-  for (let i = 0; i < source.length; i += 1) {
-    const ch = source[i];
-    if (quoted) {
-      if (ch === '"' && source[i + 1] === '"') {
-        cell += '"';
-        i += 1;
-      } else if (ch === '"') {
-        quoted = false;
-      } else {
-        cell += ch;
-      }
-    } else if (ch === '"') {
-      quoted = true;
-    } else if (ch === ",") {
-      row.push(cell);
-      cell = "";
-    } else if (ch === "\n") {
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = "";
-    } else if (ch !== "\r") {
-      cell += ch;
-    }
-  }
-  if (cell || row.length) {
-    row.push(cell);
-    rows.push(row);
-  }
-  return rows;
-}
-
-function dayIdFromName(name) {
-  return Object.values(DAYS).find((day) => day.name === name)?.id || name;
-}
-
-function exerciseIdFromName(name) {
-  return Object.values(DAYS).flatMap((day) => day.exercises).find((exercise) => exercise.name === name)?.id || name;
-}
-
-function historyFromCsv(text) {
-  const rows = parseCsv(text).filter((row) => row.some((cell) => String(cell || "").trim()));
-  if (!rows.length || String(rows[0][0] || "").trim() !== "Date") throw new Error("bad csv");
-  const items = [];
-  let current = null;
-  const closeCurrent = () => {
-    if (!current) return;
-    items.push(current);
-    current = null;
-  };
-  rows.slice(1).forEach((row) => {
-    const date = String(row[0] || "").trim();
-    const workout = String(row[1] || "").trim();
-    const exerciseName = String(row[2] || "").trim();
-    const setNumber = Number(row[3]) || 0;
-    if (!date || !workout) return;
-    const dayId = dayIdFromName(workout);
-    const exerciseId = exerciseName ? exerciseIdFromName(exerciseName) : "";
-    const startsAgain = Boolean(
-      current
-      && exerciseId
-      && setNumber === 1
-      && current.exercises[exerciseId]
-    );
-    if (!current || current.date !== date || current.dayId !== dayId || startsAgain || (!exerciseName && current)) {
-      closeCurrent();
-      current = {
-        date,
-        dayId,
-        cardio: {
-          type: String(row[7] || "").trim(),
-          minutes: Number(row[8]) || 0,
-          miles: Number(row[9]) || 0,
-        },
-        calories: Number(row[10]) ? { total: Number(row[10]), formula: CALORIE_FORMULA } : undefined,
-        exercises: {},
-      };
-    }
-    if (!exerciseId) {
-      closeCurrent();
-      return;
-    }
-    if (!current.exercises[exerciseId]) current.exercises[exerciseId] = [];
-    current.exercises[exerciseId].push({
-      weight: Number(row[4]) || 0,
-      reps: Number(row[5]) || 0,
-      hold: Number(row[6]) || 0,
-    });
-  });
-  closeCurrent();
-  if (!items.length) throw new Error("empty");
-  return items;
-}
-
-function restoreHistoryCopy(file) {
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      const text = String(reader.result || "");
-      let incoming = [];
-      let profile = null;
-      if (file.name.toLowerCase().endsWith(".csv") || text.trim().startsWith("Date,")) {
-        incoming = historyFromCsv(text);
-      } else {
-        const parsed = JSON.parse(text);
-        incoming = Array.isArray(parsed) ? parsed : parsed.history;
-        profile = parsed && parsed.profile;
-      }
-      if (!Array.isArray(incoming) || !incoming.length) throw new Error("empty");
-      state.history = mergeHistory(state.history, incoming);
-      if (profile) state.profile = chooseProfile(state.profile, profile);
-      saveState();
-      view = { name: "history" };
-      render();
-    } catch (err) {
-      window.alert("That file could not be restored.");
-    }
-  };
-  reader.readAsText(file);
 }
 
 function repRange(target) {
@@ -1785,35 +1571,108 @@ function progressUnit(exercise) {
   return "lb";
 }
 
-function progressGraph(sessions, exercise) {
-  if (sessions.length < 2) return "";
-  const unit = progressUnit(exercise);
-  const points = sessions.map((item) => ({
-    date: item.date,
-    value: sessionTop(exercise, item.sets),
-  }));
+const GRAPH_COLORS = ["#2c5a38", "#c45c26", "#2f5f9a", "#8a3d6b", "#b0892e", "#3d6b6b"];
+
+function sessionsForDay(dayId) {
+  const day = DAYS[dayId];
+  const exerciseIds = (day?.exercises || []).map((exercise) => exercise.id);
+  return state.history
+    .filter((item) => {
+      if (item.dayId === dayId) return true;
+      if (dayId === "treadmill") return Number(item.cardio?.miles) > 0;
+      if (dayId === "abs") {
+        return exerciseIds.some((id) => item.exercises?.[id]?.some((set) => set.weight || set.reps || set.hold));
+      }
+      return false;
+    })
+    .slice()
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+}
+
+function seriesGraphHtml(title, sessions, series) {
   const width = 320;
-  const height = 120;
+  const height = 160;
   const padX = 18;
   const padY = 16;
-  const values = points.map((point) => point.value);
+  const values = series.flatMap((item) => item.points.filter(Boolean).map((point) => point.value));
+  if (values.length < 2) return "";
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = Math.max(1, max - min);
-  const coords = points.map((point, index) => {
-    const x = padX + (index * (width - padX * 2)) / (points.length - 1);
-    const y = height - padY - ((point.value - min) / span) * (height - padY * 2);
-    return { ...point, x, y };
-  });
-  const line = coords.map((point) => `${point.x},${point.y}`).join(" ");
-  const dots = coords.map((point) => `<circle cx="${point.x}" cy="${point.y}" r="3.5" fill="#2c5a38"></circle>`).join("");
+  const xFor = (index) => padX + (sessions.length === 1 ? 0 : (index * (width - padX * 2)) / (sessions.length - 1));
+  const yFor = (value) => height - padY - ((value - min) / span) * (height - padY * 2);
+  const lines = series.map((item) => {
+    const coords = item.points
+      .map((point, index) => (point ? `${xFor(index)},${yFor(point.value)}` : null))
+      .filter(Boolean);
+    if (coords.length < 2) return "";
+    const dots = item.points.map((point, index) => (
+      point ? `<circle cx="${xFor(index)}" cy="${yFor(point.value)}" r="3.5" fill="${item.color}"></circle>` : ""
+    )).join("");
+    return `<polyline fill="none" stroke="${item.color}" stroke-width="3" points="${coords.join(" ")}"></polyline>${dots}`;
+  }).join("");
+  if (!lines) return "";
+  const legend = series.map((item) => `
+    <p class="graph-legend"><span style="background:${item.color}"></span>${item.name} (${item.unit})</p>
+  `).join("");
   return `
-    <svg class="progress-graph" viewBox="0 0 ${width} ${height}" role="img" aria-label="${exercise.name} over time">
-      <polyline fill="none" stroke="#3f7a4c" stroke-width="3" points="${line}"></polyline>
-      ${dots}
-    </svg>
-    <p class="small">${points[0].date}: ${points[0].value} ${unit} · ${points[points.length - 1].date}: ${points[points.length - 1].value} ${unit}</p>
+    <div class="history-item">
+      <strong>${title}</strong>
+      <svg class="progress-graph day-graph" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${title} gains over time">
+        ${lines}
+      </svg>
+      <p class="small">${sessions[0].date} to ${sessions[sessions.length - 1].date}</p>
+      <div class="graph-legend-list">${legend}</div>
+    </div>
   `;
+}
+
+function dayGraphHtml(dayId) {
+  const day = DAYS[dayId];
+  if (!day) return "";
+  const sessions = sessionsForDay(dayId);
+  if (sessions.length < 2) return "";
+  if (dayId === "treadmill") {
+    return seriesGraphHtml("Treadmill", sessions, [{
+      name: "Distance",
+      unit: "miles",
+      color: GRAPH_COLORS[0],
+      points: sessions.map((item) => ({
+        date: item.date,
+        value: Number(item.cardio?.miles) || 0,
+      })),
+    }]);
+  }
+  const series = (day.exercises || [])
+    .filter((exercise) => !exercise.stretch)
+    .map((exercise, index) => {
+      const points = sessions.map((item) => {
+        const sets = item.exercises?.[exercise.id];
+        if (!sets || !sets.some((set) => set.weight || set.reps || set.hold)) return null;
+        return { date: item.date, value: sessionTop(exercise, sets) };
+      });
+      if (points.filter(Boolean).length < 2) return null;
+      return {
+        name: exercise.name,
+        unit: progressUnit(exercise),
+        color: GRAPH_COLORS[index % GRAPH_COLORS.length],
+        points,
+      };
+    })
+    .filter(Boolean);
+  if (!series.length) return "";
+  const units = [...new Set(series.map((item) => item.unit))];
+  return units.map((unit) => {
+    const group = series.filter((item) => item.unit === unit);
+    const title = units.length > 1 ? `${day.name} · ${unit}` : day.name;
+    return seriesGraphHtml(title, sessions, group);
+  }).join("");
+}
+
+function dayGraphsHtml() {
+  const graphs = ["chest", "back", "legs", "abs", "treadmill"].map((dayId) => dayGraphHtml(dayId)).filter(Boolean);
+  if (!graphs.length) return `<p class="small">Finish the same workout day twice to start a graph.</p>`;
+  return graphs.join("");
 }
 
 function progressHtml() {
@@ -1835,7 +1694,6 @@ function progressHtml() {
     return `
       <div class="history-item">
         <strong>${exercise.name}</strong>
-        ${progressGraph(sessions, exercise)}
         ${started}
         <p class="small">Now: ${lastTop} ${unit} on ${last.date}</p>
         <p class="small">Best: ${best} ${unit}</p>
@@ -2137,13 +1995,8 @@ function renderHistory() {
   const dates = [...new Set(state.history.map((item) => item.date))].sort().reverse();
   app.innerHTML = `
     <button class="secondary" id="backHome" type="button">Back to workouts</button>
-    <div class="card" style="margin-top:16px;">
-      <p class="next-label">Keep your history</p>
-      <p class="small">Every finished workout saves by itself in this app. Save one file named Alex Workouts. Next year, insert that same file here and the graphs will show the year.</p>
-      <button class="secondary" id="saveCopyBtn" type="button">Save one Numbers file</button>
-      <button class="secondary" id="restoreCopyBtn" type="button">Insert workout file</button>
-      <input class="file-hidden" id="restoreFile" type="file" accept="application/json,.json,text/csv,.csv" />
-    </div>
+    <h2 style="margin:16px 0 12px;">Gains by workout day</h2>
+    ${dayGraphsHtml()}
     <h2 style="margin:16px 0 12px;">History by day</h2>
     ${dates.length ? dates.map((date) => {
       const items = historyOnDate(date);
@@ -2159,15 +2012,6 @@ function renderHistory() {
     ${progressHtml()}
   `;
   document.getElementById("backHome").onclick = () => { view = { name: "home" }; render(); };
-  document.getElementById("saveCopyBtn").onclick = () => { saveHistoryCopy(); };
-  document.getElementById("restoreCopyBtn").onclick = () => {
-    document.getElementById("restoreFile").click();
-  };
-  document.getElementById("restoreFile").onchange = (event) => {
-    const file = event.target.files && event.target.files[0];
-    if (file) restoreHistoryCopy(file);
-    event.target.value = "";
-  };
 }
 
 function renderToday() {

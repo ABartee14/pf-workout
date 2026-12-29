@@ -359,20 +359,34 @@ button.today-card {
 .history-day {
   margin-bottom: 8px;
 }
-.file-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  overflow: hidden;
-}
 .progress-graph {
   display: block;
   width: 100%;
-  height: 120px;
+  height: auto;
+  aspect-ratio: 2 / 1;
   margin: 10px 0 4px;
   background: #f4f0e6;
   border-radius: 12px;
+}
+.day-graph {
+  aspect-ratio: 2 / 1;
+}
+.graph-legend-list {
+  margin-top: 8px;
+}
+.graph-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.graph-legend span {
+  width: 12px;
+  height: 12px;
+  border-radius: 99px;
+  flex: 0 0 12px;
 }
 .video-link {
   display: inline-block;
