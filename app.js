@@ -1355,9 +1355,23 @@ function finishOrAskAddons() {
   openWrapUp();
 }
 
+function readTypedCardio() {
+  const session = state.current;
+  if (!session) return;
+  if (!session.cardio) session.cardio = emptyCardio();
+  const minInput = document.getElementById("cardioMinutesInput");
+  const mileInput = document.getElementById("cardioMilesInput");
+  if (!minInput || !mileInput) return;
+  const minutes = Number(minInput.value);
+  const miles = Number(mileInput.value);
+  session.cardio.minutes = Number.isFinite(minutes) ? Math.max(0, Math.round(minutes)) : 0;
+  session.cardio.miles = Number.isFinite(miles) ? Math.max(0, Number(miles.toFixed(2))) : 0;
+}
+
 function saveCardioAndContinue() {
   const session = state.current;
   if (!session) return;
+  readTypedCardio();
   if (!session.cardio) session.cardio = emptyCardio();
   const cardio = session.cardio;
   const totals = cardioTotals(cardio);
@@ -1467,7 +1481,7 @@ function cardioTotals(cardio) {
     const miles = Number(cardio.miles) || (parts.walkMiles + parts.runMiles);
     return {
       minutes,
-      miles: Number(miles.toFixed(1)),
+      miles: Number(miles.toFixed(2)),
     };
   }
   return {
@@ -1645,7 +1659,6 @@ function finishWorkout() {
   stopTimer();
   view = { name: "done", dayId, calories, benchmarks, cardio, todayCalories: calorieTotal(todayHistory()) };
   render();
-  saveHistoryCopy();
 }
 
 function formatRest(seconds) {
@@ -2166,12 +2179,18 @@ function renderWrapUp() {
       </div>
       <div class="stepper">
         <button type="button" id="minDown">−</button>
-        <div class="value"><strong>${cardio.minutes || 0}</strong><span>minutes</span></div>
+        <div class="value">
+          <input id="cardioMinutesInput" type="number" inputmode="numeric" min="0" step="1" value="${cardio.minutes || 0}" />
+          <span>minutes</span>
+        </div>
         <button type="button" id="minUp">+</button>
       </div>
       <div class="stepper">
         <button type="button" id="mileDown">−</button>
-        <div class="value"><strong>${Number(cardio.miles || 0).toFixed(1)}</strong><span>miles</span></div>
+        <div class="value">
+          <input id="cardioMilesInput" type="number" inputmode="decimal" min="0" step="0.01" value="${Number(cardio.miles || 0)}" />
+          <span>miles</span>
+        </div>
         <button type="button" id="mileUp">+</button>
       </div>
     </div>
@@ -2184,12 +2203,19 @@ function renderWrapUp() {
     ${onlyCardio ? "" : `<button class="secondary" id="skipCardioBtn" type="button">No treadmill today</button>`}
     <button class="secondary" id="cardioBackBtn" type="button">Back</button>
   `;
+  const saveTypedCardio = () => {
+    readTypedCardio();
+    saveState();
+    render();
+  };
   const bumpCardio = (field, amount, min) => {
-    cardio[field] = Math.max(min, Number(((Number(cardio[field]) || 0) + amount).toFixed(1)));
+    readTypedCardio();
+    cardio[field] = Math.max(min, Number(((Number(cardio[field]) || 0) + amount).toFixed(2)));
     saveState();
     render();
   };
   const setCardioType = (type) => {
+    readTypedCardio();
     if (cardio.type === type) return;
     if (type === "mix" || cardio.type === "mix") {
       const totals = cardioTotals(cardio);
@@ -2211,6 +2237,11 @@ function renderWrapUp() {
   document.getElementById("minUp").onclick = () => bumpCardio("minutes", 1, 0);
   document.getElementById("mileDown").onclick = () => bumpCardio("miles", -0.1, 0);
   document.getElementById("mileUp").onclick = () => bumpCardio("miles", 0.1, 0);
+  ["cardioMinutesInput", "cardioMilesInput"].forEach((id) => {
+    const input = document.getElementById(id);
+    input.onchange = saveTypedCardio;
+    input.onblur = saveTypedCardio;
+  });
   if (!profileReady()) bindProfileCard();
   document.getElementById("saveWorkoutBtn").onclick = () => saveCardioAndContinue();
   const skipBtn = document.getElementById("skipCardioBtn");
@@ -2224,6 +2255,7 @@ function renderWrapUp() {
     };
   }
   document.getElementById("cardioBackBtn").onclick = () => {
+    readTypedCardio();
     if (onlyCardio) state.current = null;
     saveState();
     view = { name: "home" };
@@ -2272,7 +2304,7 @@ function renderDone() {
     <div class="done-card">
       <p class="done-kicker">Workout done</p>
       <h2>${day ? day.name : "Workout"}</h2>
-      <p>Nice work. The screen is green so you know it is finished. This workout is saved. If your phone asks, save the file to Files or open it in Numbers.</p>
+      <p>Nice work. The screen is green so you know it is finished. This workout is saved.</p>
       ${benchmarks.length ? `
         <div class="celebrate">
           <p class="done-kicker">Benchmark hit</p>
