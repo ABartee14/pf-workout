@@ -180,17 +180,6 @@ const DAYS = {
         how: "Pad sits just above your ankles. Straighten your legs, then lower slowly.",
       },
       {
-        id: "lateral-raise",
-        name: "Lateral Raise",
-        machine: "Lateral Raise",
-        photo: "machines/lateral-raise.jpg",
-        video: VIDEOS.chest,
-        target: "3 sets of 12–15",
-        rest: 45,
-        sets: 3,
-        how: "Sit with the pads against your arms. Raise out to the sides to about shoulder height, then lower slow.",
-      },
-      {
         id: "leg-curl",
         name: "Seated Leg Curl",
         machine: "Seated Leg Curl",
@@ -909,7 +898,7 @@ function historyItemHtml(item) {
       ${item.note ? `<p class="small">${item.note}</p>` : ""}
       ${item.benchmarks && item.benchmarks.length ? `<p class="small">Benchmarks: ${item.benchmarks.join(", ")}</p>` : ""}
       ${Object.entries(item.exercises || {}).map(([id, sets]) => {
-        const found = Object.values(DAYS).flatMap((d) => d.exercises).find((ex) => ex.id === id);
+        const found = exerciseDef(id);
         const name = found?.name || id;
         return `<p class="small">${name}: ${formatSets(sets, found)}</p>`;
       }).join("")}
@@ -1214,8 +1203,13 @@ function weightKg() {
   return (Number(state.profile?.weightLb) || 0) / 2.20462;
 }
 
+const RETIRED_EXERCISES = {
+  "lateral-raise": { id: "lateral-raise", name: "Lateral Raise" },
+};
+
 function exerciseDef(id) {
-  return Object.values(DAYS).flatMap((day) => day.exercises).find((exercise) => exercise.id === id);
+  return Object.values(DAYS).flatMap((day) => day.exercises).find((exercise) => exercise.id === id)
+    || RETIRED_EXERCISES[id];
 }
 
 function romScale() {
