@@ -393,6 +393,30 @@ const BACK_DAY_WORKOUT = {
   },
 };
 
+const LEGS_DAY_WORKOUT = {
+  date: "2026-12-30",
+  dayId: "legs",
+  withAbs: false,
+  withStretch: false,
+  cardio: {
+    type: "mix",
+    minutes: 37,
+    miles: 3,
+    walkMinutes: 14,
+    walkMiles: 1,
+    runMinutes: 23,
+    runMiles: 2,
+  },
+  exercises: {
+    "leg-press": [{ weight: 200, reps: 15, hold: 0 }, { weight: 200, reps: 15, hold: 0 }, { weight: 200, reps: 15, hold: 0 }],
+    "shoulder-press": [{ weight: 60, reps: 12, hold: 0 }, { weight: 60, reps: 12, hold: 0 }, { weight: 60, reps: 12, hold: 0 }],
+    "leg-extension": [{ weight: 60, reps: 15, hold: 0 }, { weight: 60, reps: 15, hold: 0 }, { weight: 60, reps: 15, hold: 0 }],
+    "leg-curl": [{ weight: 60, reps: 15, hold: 0 }, { weight: 60, reps: 15, hold: 0 }, { weight: 60, reps: 15, hold: 0 }],
+    "rear-delt": [{ weight: 70, reps: 15, hold: 0 }, { weight: 70, reps: 15, hold: 0 }],
+    "calf-raise": [{ weight: 220, reps: 15, hold: 0 }, { weight: 220, reps: 15, hold: 0 }, { weight: 220, reps: 15, hold: 0 }],
+  },
+};
+
 const TODAYS_WORKOUT = {
   date: "2026-12-28",
   dayId: "chest",
@@ -505,7 +529,7 @@ function workoutAlreadySaved(history, workout) {
 }
 
 function rememberTodaysWorkout(saved) {
-  [TODAYS_WORKOUT, BACK_DAY_WORKOUT].forEach((workout) => {
+  [TODAYS_WORKOUT, BACK_DAY_WORKOUT, LEGS_DAY_WORKOUT].forEach((workout) => {
     if (workoutAlreadySaved(saved.history, workout)) return;
     saved.history = [...(saved.history || []), JSON.parse(JSON.stringify(workout))];
   });
